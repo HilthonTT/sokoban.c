@@ -5,6 +5,11 @@
 
 A box-pushing puzzle game written in C11.
 
+- Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
+- A built-in solver (`Tab`) that solves simple levels from the current position and plays the solution back.
+- Undo and redo, instant-move mode, zoom and pan.
+- Import levels in XSB format from the clipboard, a dropped file or the command line, and export the current position to the clipboard.
+
 ## Requirements
 
 - A C11 compiler (GCC or Clang)
@@ -30,23 +35,40 @@ Use `CC=clang` or `CC=gcc` to pick a compiler and `WERROR=1` to treat warnings a
 ## Playing
 
 ```sh
-make run                     # start at level 1
-./build/debug/sokobani 4     # start at level 4
+make run                          # start at level 1
+./build/debug/sokobani 4          # start at level 4
+./build/debug/sokobani pack.xsb   # import levels from an XSB file
 ```
 
-Push every crate onto a goal marker. A crate turns green when it sits on a goal. The window is resizable and the board scales to fit.
+Push every crate onto a goal marker. A crate turns dark when it sits on a goal. The window is resizable and the board scales to fit.
 
-| Key                      | Action                 |
-| ------------------------ | ---------------------- |
-| arrows / `WASD` / `HJKL` | move                   |
-| `U` / `Z` / Backspace    | undo                   |
-| `R`                      | restart level          |
-| `N` / `P`                | next / previous level  |
-| Enter / Space            | continue after a level |
-| `?` / F1                 | show or hide controls  |
-| Esc                      | quit                   |
+| Input                                  | Action                                         |
+| -------------------------------------- | ---------------------------------------------- |
+| arrows / `WASD` / `HJKL`               | move                                           |
+| left click                             | walk to a cell, select a box, push it there    |
+| `U` / `Z` / Backspace / `Ctrl+Z`       | undo                                           |
+| `Ctrl+Shift+Z` / `Ctrl+R` / `Ctrl+Y`   | redo                                           |
+| mouse button 4 / 5                     | undo / redo                                    |
+| `R`                                    | restart level                                  |
+| `N` / `P`, `]` / `[`                   | next / previous level                          |
+| `Ctrl+]` / `Ctrl+[`                    | next / previous unsolved level                 |
+| `Tab`                                  | solve and play the solution (again to stop)    |
+| `I`                                    | toggle instant moves                           |
+| mouse wheel, `=` / `-`                 | zoom in / out                                  |
+| right drag                             | pan                                            |
+| `0`                                    | reset zoom and pan                             |
+| `Ctrl+V` / drop a file                 | import XSB levels                              |
+| `Ctrl+C`                               | copy the current position as XSB               |
+| Enter / Space                          | continue after a level                         |
+| F11                                    | toggle fullscreen                              |
+| `?` / F1                               | show or hide controls                          |
+| Esc                                    | quit                                           |
+
+The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. Imported levels and solved marks last for the session only.
 
 ## Credits
+
+Tiles, crates and the player character are from the [Sokoban pack](https://kenney.nl/assets/sokoban) by Kenney (CC0), in `assets/sprites/`.
 
 The interface font is [PixAntiqua](https://www.dafont.com/pixantiqua.font) by Gerhard Großmann (freeware), taken from the raylib examples. It is in `assets/fonts/` and is embedded in the executable at build time.
 
@@ -78,7 +100,7 @@ make BUILD=release PREFIX=$HOME/.local install
 
 ```
 src/        game sources
-assets/     fonts embedded into the executable
+assets/     font and spritesheet embedded into the executable
 tests/      unit tests and the minimal test harness
 build/      build output (ignored)
 .github/    CI workflow and issue/PR templates

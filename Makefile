@@ -74,17 +74,27 @@ all: $(BIN)
 $(BIN): $(OBJS) $(RAYLIB_DEP)
 	$(CC) $(LDFLAGS) $(OBJS) $(RAYLIB_LIBS) $(LDLIBS) -o $@
 
-FONT_TTF    := assets/fonts/pixantiqua.ttf
-FONT_HEADER := $(BUILD_DIR)/gen/font_data.h
+GEN_DIR        := $(BUILD_DIR)/gen
+FONT_TTF       := assets/fonts/pixantiqua.ttf
+SPRITES_PNG    := assets/sprites/sokoban_spritesheet.png
+EMBED_HEADERS  := $(GEN_DIR)/font_data.h $(GEN_DIR)/sprites_data.h
 
-$(BUILD_DIR)/$(SRC_DIR)/main.o: CPPFLAGS += $(RAYLIB_CFLAGS) -I$(BUILD_DIR)/gen
-$(BUILD_DIR)/$(SRC_DIR)/main.o: $(FONT_HEADER) | $(RAYLIB_HEADER)
-
-$(FONT_HEADER): $(FONT_TTF)
+# Writes the prerequisite as a C byte array named $(1).
+define embed
 	@mkdir -p $(@D)
-	{ echo 'static const unsigned char FONT_DATA[] = {'; \
+	{ echo 'static const unsigned char $(1)[] = {'; \
 	  od -An -v -tx1 $< | sed -e 's/\([0-9a-f][0-9a-f]\)/0x\1,/g'; \
 	  echo '};'; } > $@
+endef
+
+$(BUILD_DIR)/$(SRC_DIR)/main.o: CPPFLAGS += $(RAYLIB_CFLAGS) -I$(GEN_DIR)
+$(BUILD_DIR)/$(SRC_DIR)/main.o: $(EMBED_HEADERS) | $(RAYLIB_HEADER)
+
+$(GEN_DIR)/font_data.h: $(FONT_TTF)
+	$(call embed,FONT_DATA)
+
+$(GEN_DIR)/sprites_data.h: $(SPRITES_PNG)
+	$(call embed,SPRITES_DATA)
 
 raylib: $(RAYLIB_DEP)
 
@@ -116,8 +126,8 @@ format:
 format-check:
 	clang-format --dry-run --Werror $(FORMAT_FILES)
 
-tidy: $(FONT_HEADER) | $(RAYLIB_HEADER)
-	clang-tidy $(SRCS) $(TEST_SRCS) -- $(filter-out -MMD -MP,$(CPPFLAGS)) $(RAYLIB_CFLAGS) -I$(BUILD_DIR)/gen -std=c11
+tidy: $(EMBED_HEADERS) | $(RAYLIB_HEADER)
+	clang-tidy $(SRCS) $(TEST_SRCS) -- $(filter-out -MMD -MP,$(CPPFLAGS)) $(RAYLIB_CFLAGS) -I$(GEN_DIR) -std=c11
 
 install: $(BIN)
 	install -d $(DESTDIR)$(PREFIX)/bin
