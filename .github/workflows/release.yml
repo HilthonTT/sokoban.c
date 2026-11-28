@@ -50,8 +50,43 @@ jobs:
           name: ${{ matrix.name }}
           path: dist/*.tar.gz
 
+  windows:
+    name: build / windows-x86_64
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make zip mingw-w64-x86_64-gcc
+      - name: Build and test
+        run: |
+          make CC=gcc BUILD=release WERROR=1
+          make CC=gcc BUILD=release WERROR=1 test
+      - name: Package
+        run: |
+          dir="sokobani-${GITHUB_REF_NAME}-windows-x86_64"
+          mkdir -p "dist/$dir"
+          cp build/release-windows/sokobani.exe README.md LICENSE "dist/$dir/"
+          cp -r levels "dist/$dir/"
+          (cd dist && zip -qr "$dir.zip" "$dir")
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: dist/*.zip
+
   release:
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -61,17 +96,17 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+        run: cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "Prebuilt binaries for Linux (x86_64) and macOS (Apple Silicon),"
+            echo "Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon),"
             echo "built by GitHub Actions from tag \`${GITHUB_REF_NAME}\`."
             echo "To build from source instead, see the README."
             echo
-            echo "The binaries are unsigned; macOS Gatekeeper will warn on first launch."
+            echo "The binaries are unsigned: Windows SmartScreen and macOS Gatekeeper will warn on first launch."
             echo "Verify a download with \`sha256sum -c SHA256SUMS\` or"
             echo "\`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`."
             echo
@@ -80,6 +115,6 @@ jobs:
             cat dist/SHA256SUMS
             echo '```'
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" --title "Sokobani $GITHUB_REF_NAME" \
             --notes-file notes.md --generate-notes

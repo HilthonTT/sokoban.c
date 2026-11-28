@@ -5,10 +5,17 @@ PREFIX   ?= /usr/local
 WERROR   ?= 0
 CAPTURE  ?= 0
 
+# Windows builds use MinGW-w64, natively (MSYS2) or as a cross compiler,
+# e.g. make CC=x86_64-w64-mingw32-gcc.
+ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+  WINDOWS := 1
+  EXE     := .exe
+endif
+
 SRC_DIR   := src
 TEST_DIR  := tests
 FRONT_DIR := $(SRC_DIR)/frontend
-BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)
+BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)$(if $(WINDOWS),-windows)
 
 # Everything under src/ except main.c and src/frontend/ is plain C without
 # raylib and is linked into the tests.
@@ -23,9 +30,9 @@ FRONT_OBJS := $(FRONT_SRCS:%.c=$(BUILD_DIR)/%.o)
 LIB_OBJS   := $(filter-out $(FRONT_OBJS),$(OBJS))
 TEST_SRCS := $(wildcard $(TEST_DIR)/*.c)
 TEST_OBJS := $(TEST_SRCS:%.c=$(BUILD_DIR)/%.o)
-TEST_BINS := $(TEST_OBJS:.o=)
+TEST_BINS := $(TEST_OBJS:.o=$(EXE))
 DEPS      := $(OBJS:.o=.d) $(TEST_OBJS:.o=.d)
-BIN       := $(BUILD_DIR)/$(TARGET)
+BIN       := $(BUILD_DIR)/$(TARGET)$(EXE)
 
 WARNINGS := -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion \
             -Wstrict-prototypes -Wmissing-prototypes -Wold-style-definition \
@@ -50,11 +57,11 @@ else
 endif
 
 RAYLIB_VERSION := 5.5
-RAYLIB_DIR     := build/deps/raylib-$(RAYLIB_VERSION)
+RAYLIB_DIR     := build/deps/raylib-$(RAYLIB_VERSION)$(if $(WINDOWS),-windows)
 RAYLIB_URL     := https://github.com/raysan5/raylib/archive/refs/tags/$(RAYLIB_VERSION).tar.gz
 UNAME_S        := $(shell uname -s)
 
-ifeq ($(shell pkg-config --exists raylib 2>/dev/null && echo yes),yes)
+ifeq ($(if $(WINDOWS),,$(shell pkg-config --exists raylib 2>/dev/null && echo yes)),yes)
   RAYLIB_CFLAGS := $(shell pkg-config --cflags raylib)
   RAYLIB_LIBS   := $(shell pkg-config --libs raylib)
   RAYLIB_DEP    :=
@@ -63,11 +70,22 @@ else
   RAYLIB_CFLAGS := -isystem $(RAYLIB_DIR)/src
   RAYLIB_DEP    := $(RAYLIB_DIR)/src/libraylib.a
   RAYLIB_HEADER := $(RAYLIB_DIR)/src/raylib.h
-  ifeq ($(UNAME_S),Darwin)
+  ifdef WINDOWS
+    RAYLIB_LIBS := $(RAYLIB_DEP) -lopengl32 -lgdi32 -lwinmm
+  else ifeq ($(UNAME_S),Darwin)
     RAYLIB_LIBS := $(RAYLIB_DEP) -framework CoreVideo -framework IOKit \
                    -framework Cocoa -framework GLUT -framework OpenGL
   else
     RAYLIB_LIBS := $(RAYLIB_DEP) -lGL -lm -lpthread -ldl -lrt -lX11
+  endif
+endif
+
+# Link the MinGW runtime statically so the .exe needs no extra DLLs, and
+# make release builds GUI programs that open without a console window.
+ifdef WINDOWS
+  LDFLAGS += -static
+  ifeq ($(BUILD),release)
+    LDFLAGS += -mwindows
   endif
 endif
 
@@ -110,19 +128,20 @@ endif
 raylib: $(RAYLIB_DEP)
 
 $(RAYLIB_DIR)/src/raylib.h:
-	@mkdir -p build/deps
-	curl -fsSL $(RAYLIB_URL) | tar xz -C build/deps
+	@mkdir -p $(RAYLIB_DIR)
+	curl -fsSL $(RAYLIB_URL) | tar xz -C $(RAYLIB_DIR) --strip-components=1
 	@touch $@
 
 $(RAYLIB_DIR)/src/libraylib.a: | $(RAYLIB_DIR)/src/raylib.h
 	$(MAKE) -C $(RAYLIB_DIR)/src MAKEFLAGS= CC=$(CC) PLATFORM=PLATFORM_DESKTOP \
-		RAYLIB_BUILD_MODE=RELEASE
+		RAYLIB_BUILD_MODE=RELEASE \
+		$(if $(WINDOWS),OS=Windows_NT PLATFORM_SHELL=sh AR=$(patsubst %gcc,%ar,$(patsubst %gcc.exe,%ar.exe,$(CC))))
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(TEST_BINS): %: %.o $(LIB_OBJS)
+$(TEST_BINS): %$(EXE): %.o $(LIB_OBJS)
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 run: $(BIN)

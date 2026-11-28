@@ -42,6 +42,27 @@ jobs:
       - name: Test
         run: make CC=${{ matrix.cc }} BUILD=${{ matrix.build }} WERROR=1 test
 
+  windows:
+    name: windows-latest / mingw-gcc / ${{ matrix.build }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [debug, release]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make mingw-w64-x86_64-gcc
+      - name: Build
+        run: make CC=gcc BUILD=${{ matrix.build }} WERROR=1
+      - name: Test
+        run: make CC=gcc BUILD=${{ matrix.build }} WERROR=1 test
+
   lint:
     runs-on: ubuntu-latest
     steps:

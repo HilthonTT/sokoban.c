@@ -18,9 +18,15 @@ A box-pushing puzzle game written in C11.
 | ----------------------------- | ----------------------------------------- |
 | ![Main menu](docs/menu.png)   | ![Level select](docs/level_select.png)    |
 
+## Download
+
+Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon) are on the [releases page](https://github.com/HilthonTT/sokobani.c/releases/latest). Unpack the archive and run `sokobani` (`sokobani.exe` on Windows). It needs nothing else: the assets are built into the program, and it changes nothing on your system except the user levels folder described under [Custom levels](#custom-levels).
+
+The binaries are built by GitHub Actions from the release tag and are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you run them. Each release lists SHA-256 checksums, and `gh attestation verify <file> --repo HilthonTT/sokobani.c` checks that a file came from this repository's build.
+
 ## Requirements
 
-- A C11 compiler (GCC or Clang)
+- A C11 compiler (GCC or Clang; on Windows, MinGW-w64)
 - GNU Make, `curl` and `tar`
 - [raylib](https://www.raylib.com/) 5.5. If `pkg-config` finds an installed raylib it is used; otherwise `make` downloads and builds raylib into `build/deps/`. On Debian/Ubuntu that needs the X11 and OpenGL headers:
 
@@ -40,6 +46,8 @@ make run              # build and run
 ```
 
 Use `CC=clang` or `CC=gcc` to pick a compiler and `WERROR=1` to treat warnings as errors. Run `make clean` after switching compilers.
+
+On Windows, build from an [MSYS2](https://www.msys2.org/) MINGW64 shell with `pacman -S make mingw-w64-x86_64-gcc` installed. A MinGW-w64 compiler is detected automatically, from MSYS2 or as a cross compiler on Linux (`make CC=x86_64-w64-mingw32-gcc`), and the build goes to `build/<mode>-windows/sokobani.exe`.
 
 ## Playing
 
