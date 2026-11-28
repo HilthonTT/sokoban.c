@@ -9,6 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef SOKOBANI_CAPTURE
+#include "capture.h"
+#endif
+
 enum {
   WINDOW_WIDTH = 1024,
   WINDOW_HEIGHT = 768,
@@ -172,6 +176,9 @@ static void frame(App *app, float dt) {
       help_overlay(app);
     }
   }
+#ifdef SOKOBANI_CAPTURE
+  capture_frame();
+#endif
   EndDrawing();
   SetMouseCursor(ui_wants_pointer() ? MOUSE_CURSOR_POINTING_HAND
                                     : MOUSE_CURSOR_DEFAULT);
@@ -191,11 +198,20 @@ int main(int argc, char **argv) {
   int level = -1;
   const char *import_path = NULL;
 
-  if (argc > 2) {
+  int args = argc;
+#ifdef SOKOBANI_CAPTURE
+  const char *script = NULL;
+  if (argc >= 3 && strcmp(argv[1], "--capture") == 0) {
+    script = argv[2];
+    argv += 2;
+    args -= 2;
+  }
+#endif
+  if (args > 2) {
     usage(stderr);
     return EXIT_FAILURE;
   }
-  if (argc == 2) {
+  if (args == 2) {
     if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
       usage(stdout);
       return EXIT_SUCCESS;
@@ -238,8 +254,20 @@ int main(int argc, char **argv) {
     UnloadFileText(text);
   }
 
+#ifdef SOKOBANI_CAPTURE
+  if (script != NULL && !capture_start(script)) {
+    ui_unload();
+    CloseWindow();
+    return EXIT_FAILURE;
+  }
+#endif
   while (!WindowShouldClose() && !app.quit) {
     float dt = GetFrameTime();
+#ifdef SOKOBANI_CAPTURE
+    if (!capture_step(&dt)) {
+      break;
+    }
+#endif
     frame(&app, dt);
   }
 

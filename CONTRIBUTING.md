@@ -26,6 +26,7 @@ make tidy
 - Functions that are not part of a header's interface are `static`.
 - Every `.c` module in `src/` except `main.c` and `src/frontend/` is linked into the test binaries, so keep game logic out of the frontend to make it testable. Only `main.c` and `src/frontend/` use raylib, which keeps the tests headless.
 - Assets in `assets/` are embedded as `ASSET_<FILE_NAME>` byte arrays in the generated `assets_data.h`; adding a file there is enough to embed it.
+- If a change alters what the game looks like, run `make media` to refresh the README screenshots and GIFs.
 
 ## Adding tests
 

@@ -3,16 +3,20 @@ BUILD    ?= debug
 CC       ?= cc
 PREFIX   ?= /usr/local
 WERROR   ?= 0
+CAPTURE  ?= 0
 
 SRC_DIR   := src
 TEST_DIR  := tests
 FRONT_DIR := $(SRC_DIR)/frontend
-BUILD_DIR := build/$(BUILD)
+BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)
 
 # Everything under src/ except main.c and src/frontend/ is plain C without
 # raylib and is linked into the tests.
 SRCS       := $(shell find $(SRC_DIR) -name '*.c')
 FRONT_SRCS := $(SRC_DIR)/main.c $(wildcard $(FRONT_DIR)/*.c)
+ifeq ($(CAPTURE),1)
+  FRONT_SRCS += tools/capture.c
+endif
 ALL_SRCS   := $(sort $(SRCS) $(FRONT_SRCS))
 OBJS       := $(ALL_SRCS:%.c=$(BUILD_DIR)/%.o)
 FRONT_OBJS := $(FRONT_SRCS:%.c=$(BUILD_DIR)/%.o)
@@ -71,9 +75,9 @@ ifeq ($(WERROR),1)
   CFLAGS += -Werror
 endif
 
-FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) -name '*.[ch]')
+FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test format format-check tidy install uninstall clean help raylib
+.PHONY: all run test media format format-check tidy install uninstall clean help raylib
 
 all: $(BIN)
 
@@ -99,6 +103,10 @@ $(GEN_DIR)/assets_data.h: $(ASSETS)
 $(FRONT_OBJS): CPPFLAGS += -I$(FRONT_DIR) $(RAYLIB_CFLAGS) -I$(GEN_DIR)
 $(FRONT_OBJS): $(EMBED_HEADERS) | $(RAYLIB_HEADER)
 
+ifeq ($(CAPTURE),1)
+  $(FRONT_OBJS): CPPFLAGS += -DSOKOBANI_CAPTURE -Itools -isystem $(RAYLIB_DIR)/src/external
+endif
+
 raylib: $(RAYLIB_DEP)
 
 $(RAYLIB_DIR)/src/raylib.h:
@@ -123,6 +131,18 @@ run: $(BIN)
 test: $(TEST_BINS)
 	@set -e; for t in $(TEST_BINS); do echo "==> $$t"; ./$$t; done
 
+# Re-records the README screenshots and GIFs into docs/ by driving a capture
+# build of the game with scripts. Needs a display.
+MEDIA_DIR := build/media
+
+media:
+	$(MAKE) CAPTURE=1 BUILD=release
+	@mkdir -p $(MEDIA_DIR)
+	python3 tools/media/make_scripts.py $(MEDIA_DIR) docs
+	@for s in screenshots auto_move solver; do \
+	  ./build/release-capture/$(TARGET) --capture $(MEDIA_DIR)/$$s.txt || exit 1; \
+	done
+
 format:
 	clang-format -i $(FORMAT_FILES)
 
@@ -143,7 +163,7 @@ clean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test raylib format format-check tidy install uninstall clean"
-	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path>"
+	@echo "Targets: all run test media raylib format format-check tidy install uninstall clean"
+	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)
