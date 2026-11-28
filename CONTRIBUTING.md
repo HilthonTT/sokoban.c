@@ -24,7 +24,8 @@ make tidy
 - C11, no compiler extensions.
 - Formatting is enforced by `clang-format`; do not hand-format.
 - Functions that are not part of a header's interface are `static`.
-- Every `.c` module in `src/` (except `main.c`) is linked into the test binaries, so keep game logic out of `main.c` to make it testable. `main.c` is the only file that uses raylib, which keeps the tests headless.
+- Every `.c` module in `src/` except `main.c` and `src/frontend/` is linked into the test binaries, so keep game logic out of the frontend to make it testable. Only `main.c` and `src/frontend/` use raylib, which keeps the tests headless.
+- Assets in `assets/` are embedded as `ASSET_<FILE_NAME>` byte arrays in the generated `assets_data.h`; adding a file there is enough to embed it.
 
 ## Adding tests
 

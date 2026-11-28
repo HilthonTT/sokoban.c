@@ -6,11 +6,17 @@ WERROR   ?= 0
 
 SRC_DIR   := src
 TEST_DIR  := tests
+FRONT_DIR := $(SRC_DIR)/frontend
 BUILD_DIR := build/$(BUILD)
 
-SRCS      := $(shell find $(SRC_DIR) -name '*.c')
-OBJS      := $(SRCS:%.c=$(BUILD_DIR)/%.o)
-LIB_OBJS  := $(filter-out $(BUILD_DIR)/$(SRC_DIR)/main.o,$(OBJS))
+# Everything under src/ except main.c and src/frontend/ is plain C without
+# raylib and is linked into the tests.
+SRCS       := $(shell find $(SRC_DIR) -name '*.c')
+FRONT_SRCS := $(SRC_DIR)/main.c $(wildcard $(FRONT_DIR)/*.c)
+ALL_SRCS   := $(sort $(SRCS) $(FRONT_SRCS))
+OBJS       := $(ALL_SRCS:%.c=$(BUILD_DIR)/%.o)
+FRONT_OBJS := $(FRONT_SRCS:%.c=$(BUILD_DIR)/%.o)
+LIB_OBJS   := $(filter-out $(FRONT_OBJS),$(OBJS))
 TEST_SRCS := $(wildcard $(TEST_DIR)/*.c)
 TEST_OBJS := $(TEST_SRCS:%.c=$(BUILD_DIR)/%.o)
 TEST_BINS := $(TEST_OBJS:.o=)
@@ -74,27 +80,24 @@ all: $(BIN)
 $(BIN): $(OBJS) $(RAYLIB_DEP)
 	$(CC) $(LDFLAGS) $(OBJS) $(RAYLIB_LIBS) $(LDLIBS) -o $@
 
-GEN_DIR        := $(BUILD_DIR)/gen
-FONT_TTF       := assets/fonts/DejaVuSans-Bold.ttf
-SPRITES_PNG    := assets/sprites/sokoban_spritesheet.png
-EMBED_HEADERS  := $(GEN_DIR)/font_data.h $(GEN_DIR)/sprites_data.h
+GEN_DIR       := $(BUILD_DIR)/gen
+ASSETS        := $(sort $(wildcard assets/fonts/*.ttf assets/sprites/*.png \
+                   assets/ui/*.png assets/sounds/*.ogg))
+EMBED_HEADERS := $(GEN_DIR)/assets_data.h
 
-# Writes the prerequisite as a C byte array named $(1).
-define embed
+# Writes every asset as a C byte array named ASSET_<FILE_NAME>, so
+# assets/ui/star.png becomes ASSET_STAR_PNG.
+$(GEN_DIR)/assets_data.h: $(ASSETS)
 	@mkdir -p $(@D)
-	{ echo 'static const unsigned char $(1)[] = {'; \
-	  od -An -v -tx1 $< | sed -e 's/\([0-9a-f][0-9a-f]\)/0x\1,/g'; \
-	  echo '};'; } > $@
-endef
+	@for f in $(ASSETS); do \
+	  name=$$(basename "$$f" | tr 'a-z' 'A-Z' | tr -c 'A-Z0-9\n' '_'); \
+	  echo "static const unsigned char ASSET_$$name[] = {"; \
+	  od -An -v -tx1 "$$f" | sed -e 's/\([0-9a-f][0-9a-f]\)/0x\1,/g'; \
+	  echo '};'; \
+	done > $@
 
-$(BUILD_DIR)/$(SRC_DIR)/main.o: CPPFLAGS += $(RAYLIB_CFLAGS) -I$(GEN_DIR)
-$(BUILD_DIR)/$(SRC_DIR)/main.o: $(EMBED_HEADERS) | $(RAYLIB_HEADER)
-
-$(GEN_DIR)/font_data.h: $(FONT_TTF)
-	$(call embed,FONT_DATA)
-
-$(GEN_DIR)/sprites_data.h: $(SPRITES_PNG)
-	$(call embed,SPRITES_DATA)
+$(FRONT_OBJS): CPPFLAGS += -I$(FRONT_DIR) $(RAYLIB_CFLAGS) -I$(GEN_DIR)
+$(FRONT_OBJS): $(EMBED_HEADERS) | $(RAYLIB_HEADER)
 
 raylib: $(RAYLIB_DEP)
 
@@ -127,7 +130,7 @@ format-check:
 	clang-format --dry-run --Werror $(FORMAT_FILES)
 
 tidy: $(EMBED_HEADERS) | $(RAYLIB_HEADER)
-	clang-tidy $(SRCS) $(TEST_SRCS) -- $(filter-out -MMD -MP,$(CPPFLAGS)) $(RAYLIB_CFLAGS) -I$(GEN_DIR) -std=c11
+	clang-tidy $(SRCS) $(TEST_SRCS) -- $(filter-out -MMD -MP,$(CPPFLAGS)) -I$(FRONT_DIR) $(RAYLIB_CFLAGS) -I$(GEN_DIR) -std=c11
 
 install: $(BIN)
 	install -d $(DESTDIR)$(PREFIX)/bin

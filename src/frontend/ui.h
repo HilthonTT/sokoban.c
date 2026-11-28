@@ -1,0 +1,164 @@
+#ifndef SOKOBANI_UI_H
+#define SOKOBANI_UI_H
+
+/* Assets, text, widgets and sound shared by every screen. Widgets are
+   immediate mode: a call draws the widget and reports whether it was
+   clicked this frame. */
+
+#include <raylib.h>
+#include <stdbool.h>
+
+typedef enum {
+  UI_GREY,
+  UI_BLUE,
+  UI_GREEN,
+  UI_YELLOW,
+  UI_RED,
+  UI_COLOR_COUNT,
+} UiColor;
+
+typedef enum {
+  FONT_DISPLAY, /* Kenney Future: titles, buttons, numbers */
+  FONT_BODY,    /* Kenney Future Narrow: descriptions and small print */
+} UiFont;
+
+typedef enum {
+  ICON_NONE,
+  ICON_STAR,
+  ICON_STAR_EMPTY,
+  ICON_CHECK,
+  ICON_REPEAT,
+  ICON_PLAY,
+  ICON_ARROW_LEFT,
+  ICON_ARROW_RIGHT,
+  ICON_MENU, /* drawn, not a texture */
+  ICON_COUNT,
+} UiIcon;
+
+typedef enum {
+  SFX_CLICK,
+  SFX_FOCUS,
+  SFX_PUSH,
+  SFX_GOAL,
+  SFX_UNDO,
+  SFX_TOGGLE,
+  SFX_ERROR,
+  SFX_COUNT,
+} UiSound;
+
+extern const Color UI_BG_TOP;
+extern const Color UI_BG_BOTTOM;
+extern const Color UI_INK;
+extern const Color UI_INK_MUTED;
+extern const Color UI_WHITE;
+extern const Color UI_ACCENT;
+extern const Color UI_SUCCESS;
+extern const Color UI_SHADOW;
+
+extern const float TEXT_SMALL;
+extern const float TEXT_BODY;
+extern const float TEXT_BUTTON;
+extern const float TEXT_VALUE;
+extern const float TEXT_TITLE;
+extern const float TEXT_LOGO;
+
+void ui_load(void);
+
+void ui_unload(void);
+
+/* Call once per frame before any widget. */
+void ui_begin_frame(float dt);
+
+/* Seconds of game time, the sum of every frame's dt, for animations. */
+float ui_time(void);
+
+/* Widgets drawn while input is disabled show no hover and ignore clicks,
+   for screens under an overlay. */
+void ui_set_input(bool enabled);
+
+/* True if the mouse is over a widget drawn last frame, so a click there is
+   not also a click on the board. */
+bool ui_mouse_on_widget(void);
+
+/* True if a widget wants the pointing-hand cursor this frame. */
+bool ui_wants_pointer(void);
+
+void ui_request_pointer(void);
+
+/* ---- Text ---------------------------------------------------------------- */
+
+float ui_text_width(const char *text, float size, UiFont font);
+
+void ui_text(const char *text, float x, float y, float size, UiFont font,
+             Color color);
+
+void ui_text_centered(const char *text, float cx, float y, float size,
+                      UiFont font, Color color);
+
+/* Text with a one-pixel drop shadow, for light text on colored widgets. */
+void ui_text_shadowed(const char *text, float x, float y, float size,
+                      UiFont font, Color color);
+
+/* Shortens text with "..." to fit max_width. Returns a static buffer. */
+const char *ui_ellipsize(const char *text, float size, UiFont font,
+                         float max_width);
+
+/* ---- Drawing ------------------------------------------------------------- */
+
+Texture2D ui_sprites(void);
+
+void ui_icon(UiIcon icon, Rectangle dest, Color tint);
+
+void ui_fill_rounded(Rectangle r, float radius, Color color);
+
+void ui_stroke_rounded(Rectangle r, float radius, float thick, Color color);
+
+void ui_background(void);
+
+/* Light 9-slice panel with a raised edge. */
+void ui_panel(Rectangle r, UiColor color);
+
+/* A modal panel centered on screen over a dimmed backdrop, with a colored
+   title bar. Returns the panel's body below the title bar. */
+Rectangle ui_dialog(float width, float height, const char *title,
+                    UiColor color);
+
+/* A small rounded label such as "SOLVED". Returns its width. */
+float ui_chip(const char *label, float x, float y, Color color);
+
+/* A key cap of height h. Returns its width. */
+float ui_keycap(const char *label, float x, float y, float h);
+
+float ui_keycap_width(const char *label, float h);
+
+/* ---- Buttons ------------------------------------------------------------- */
+
+typedef struct {
+  const char *label;
+  const char *key; /* optional key cap drawn before the label */
+  UiIcon icon;     /* optional icon drawn before the label */
+  UiColor color;
+  bool focused; /* keyboard focus ring */
+  bool selected;
+  float text_size; /* 0 for TEXT_BUTTON */
+} UiButton;
+
+/* Draws the button and returns true if it was clicked this frame. */
+bool ui_button(Rectangle r, const UiButton *button);
+
+/* True if the mouse moved onto r this frame, so menus can move their
+   keyboard focus to follow it. */
+bool ui_hover_entered(Rectangle r);
+
+/* ---- Sound --------------------------------------------------------------- */
+
+void ui_play(UiSound sound);
+
+/* A short rising jingle for a solved level. */
+void ui_play_fanfare(void);
+
+void ui_set_sound(bool enabled);
+
+bool ui_sound_enabled(void);
+
+#endif
