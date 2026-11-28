@@ -18,7 +18,6 @@ static const Color BG_BOTTOM = {50, 62, 74, 255};
 static const Color INK = {58, 64, 82, 255};
 static const Color WHITE_UI = {250, 251, 255, 255};
 static const Color SHADOW = {0, 0, 0, 70};
-static const Color TARGET = {246, 170, 60, 255};
 
 static const Rectangle SPRITE_FLOOR = {192, 528, 64, 64};
 static const Rectangle SPRITE_GOAL_FLOOR = {320, 320, 64, 64};
@@ -58,8 +57,14 @@ static void button(const char *path, const char *label, Color ink,
   SetTextureFilter(t, TEXTURE_FILTER_BILINEAR);
   fill_rounded((Rectangle){r.x + 1, r.y + 4, r.width, r.height}, 6,
                ColorAlpha(BLACK, 0.18f));
-  NPatchInfo info = {{0, 0, (float)t.width, (float)t.height}, 12, 12, 12, 16,
-                     NPATCH_NINE_PATCH};
+  NPatchInfo info = {
+      .source = {0, 0, (float)t.width, (float)t.height},
+      .left = 12,
+      .top = 12,
+      .right = 12,
+      .bottom = 16,
+      .layout = NPATCH_NINE_PATCH,
+  };
   DrawTextureNPatch(t, info, r, (Vector2){0, 0}, 0.0f, WHITE);
   float size = 19.0f;
   float sp = 1.5f;
@@ -73,6 +78,7 @@ static void button(const char *path, const char *label, Color ink,
 }
 
 static void board(float x0, float y0) {
+  /* clang-format off */
   static const char *rows[] = {
       " #######",
       "##  .  #",
@@ -81,6 +87,7 @@ static void board(float x0, float y0) {
       "#   $. #",
       "########",
   };
+  /* clang-format on */
   int nrows = (int)(sizeof rows / sizeof rows[0]);
 
   /* Floor under the interior, then wall shadows, then walls and objects. */
@@ -99,9 +106,8 @@ static void board(float x0, float y0) {
   for (int y = 0; y < nrows; y++) {
     for (int x = 0; rows[y][x] != '\0'; x++) {
       if (rows[y][x] == '#') {
-        fill_rounded((Rectangle){x0 + x * TILE + 3, y0 + y * TILE + 6, TILE,
-                                 TILE},
-                     6, SHADOW);
+        Rectangle shadow = {x0 + x * TILE + 3, y0 + y * TILE + 6, TILE, TILE};
+        fill_rounded(shadow, 6, SHADOW);
       }
     }
   }
@@ -117,7 +123,6 @@ static void board(float x0, float y0) {
         float s = 22.0f;
         sprite(SPRITE_GOAL_MARK, (Rectangle){px + (TILE - s) / 2.0f,
                                              py + (TILE - s) / 2.0f, s, s});
-        (void)TARGET;
       } else if (c == '$' || c == '*') {
         fill_rounded((Rectangle){px + 4, py + 6, TILE - 4, TILE - 2}, 6,
                      SHADOW);
@@ -129,8 +134,8 @@ static void board(float x0, float y0) {
         float cy = py + TILE / 2.0f;
         DrawEllipse((int)cx, (int)(cy + h * 0.42f), w * 0.36f, h * 0.1f,
                     SHADOW);
-        sprite(SPRITE_PLAYER,
-               (Rectangle){cx - w / 2.0f, cy - h / 2.0f, w, h});
+        Rectangle dst = {cx - w / 2.0f, cy - h / 2.0f, w, h};
+        sprite(SPRITE_PLAYER, dst);
       }
     }
   }
@@ -168,8 +173,9 @@ int main(int argc, char **argv) {
   text(display_big, logo, lx, ly, logo_size, logo_sp, WHITE_UI);
   float logo_w = measure(display_big, logo, logo_size, logo_sp).x;
 
-  text(narrow, "A box-pushing puzzle game", lx + 3, ly + logo_size + 12,
-       26, 2, ColorAlpha(WHITE_UI, 0.85f));
+  float tag_y = ly + logo_size + 12;
+  Color tag = ColorAlpha(WHITE_UI, 0.85f);
+  text(narrow, "A box-pushing puzzle game", lx + 3, tag_y, 26, 2, tag);
 
   float by = ly + logo_size + 70.0f;
   float gap = 14.0f;
