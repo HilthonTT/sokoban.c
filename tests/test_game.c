@@ -17,6 +17,59 @@ static const char *const SOLUTIONS[] = {
     "UdlddrUluRRRDrdLuuRuulDrdLLLLuuR",
     "rUruLLLDldddrrrUUUruLddlLDldRuuulDD",
     "ululldRurDrrurrdLLdddrruLdlUlldlluRR",
+    "ddrdddrUluurrrddLLdlUlluurrrDurrddlLuulluurrrDulllddrrddrruuLuulllddlddr"
+    "RRllluurrDrdR",
+    "ddrdrrruruLuullDDRluurrdDrddlllluluuRlddrdrrrruulllDurruullDDrrrddlUUllu"
+    "urrDulldllddrdRR",
+    "LuuLrRlddLdlluRRRuululDDurrddldlluRuurrrurrdLLLLrddRdrruLU",
+    "ddLdlLdlUUUrrDrdLLruulllluurrrrDDDrruuLrddllulllluurrrrDDurrddldLdllUUdR",
+    "DldddrruuLulDDuullddRdRRdrUrruuLLrrddllllUUddrrrruullLuLDrrrrddllllluluu"
+    "RlddrdrrrrruullDurrddlLuuluurrDullddrddrruuLLL",
+    "RRRRRllluuRRRurrdLLLLLddrrrUdllluuulldRurrdrRurrdddLLLLdrdrUluR",
+    "UUluRddRluuRRllddrRRdrruLUdLLLdlUUluRuurrrrdDDuuullllddddrrrdrruLL",
+    "RRdDrrruruulDDDllluuRRllddrrruruulDrddddllllUUrrrruullllllddRRUdlluurRdd"
+    "ddlUruuullddRdrUddrrrruullLrrrddlU",
+    "drUUdrruuuulllddRddrruRRurRdLLLrurruullDurrrrddLruulllldllulllddrddrrUdl"
+    "luuluurrrdrrDuurrrrddlLuulldllulllddrddrrurRuuurrddLruulldllulllddrddrru"
+    "rrddrrUUdllulldlluuluurrrdrrurrrrddlL",
+    "ddLLddlllluuuurrurrDulldddllddrrrruuLrddlllluuuurrurrdDLdLLrruruulldlldl"
+    "ddrUddrrrUdllluululuurrdrrurrddDrruuLrddllLddllluululuurrdrrurrDrrddlllL"
+    "LrrrrruullDldllLrrrururrddlLLddrU",
+    "RRDDRRlluullddRluurrRRRdDuulllllddrRuurrrddlddllUdrruurrruuLLLrddlddrUUU"
+    "dddllluURllluurrD",
+    "rddddLLrruullDLLulldlddrruUddrrURuurruulDrdLrddLLuLLLddlluuRuRuurrdRlull"
+    "ddldlddrruUrrrdrruuuulDrdddllulllddrrUruLdrrruuullDDuurrdLrddlL",
+    "drdRRRllluurrDrdLurrurrrddLruullldllullddddRRRlluluuurrdrrDuurrrddlLLull"
+    "ullddddrrrRUUrrruullDLdddllluluuurrddRluullddddrrrdrrruLLLLrruURuurrddLr"
+    "uulllDDD",
+    "ddRRddrrurruuullDDDrrurrrruullDurrddlLddlluuuRldddrruurruullDlldddlddllu"
+    "uluuRlddrddrruuuruuulldDlllluurrDullddrRddrddrruuuruuulldLrurrddddlddllu"
+    "uluulluurrDrrurrddddlddlluuRRuruuullddD",
+    "RRRlllddRRRllluurrrDuRRdrUrrrrrddLLLrrruulllDullluurDldddDrddlUUUUrULuur"
+    "DlddrDD",
+    "LuulllllluuruulllDDuurrrddlddrrrruuLrddlddlddlllluuuluuRRllddrdRRllddrrr"
+    "uUUdrruurrrddLLrrrddllUdrruuluulululLLrrrddrrruuuullllDurrrrddddlluluLrd"
+    "drrddrddlluluLuurrrddLruulllddLdlUllluluurrdrRRlllullddrdrrrUdrrRdrdrruu"
+    "lLL",
+    "UUrrrrrrruuuulllDurrrddLruullldDlddlllUdrrruurDuuurrrddlLrruullldDlddRll"
+    "llullluurrrDRRRddllldllUdrrurrruullluurrDulldlllddRddrrurrruuRlddllldllu"
+    "uluurrrdrRllulllddrddrruUdrrrrRddrruuuuuulllddDuuurrrddlLrruullldDrrrddd"
+    "dlluuLLLrrdrdrruuL",
+    "RRRlllddRRRRRurrddlUlllllluurrrDulllddrrRRRuuuullDurrddddRdrUUdddlllllUd"
+    "rrrruuluuuulldDlllddrRRllluurrrRllllddrrrUdllluurrRddRllddrUluR",
+    "DurrrrddLLrruulllldDuurrrrddllLdddrrUlluLLLuuullDurrddlDrddllluuRRurDlll"
+    "ddrrUUruuulldDuurrdddrrrurrruulllldLrurrrrddlllddrrUdllullllddrUluRddlll"
+    "uuRuuurrDrrurrrrddLLrruulllldllulldddlddrruruRRllddllluuruuurrdrrDuurrrr"
+    "ddllLDurrruulllldllulldddlddrrururRllddllluuruuurrdDuullddR",
+    "LLdlLLLuLLddddrrrUdllluuuurrdLuluurrrdrrDrdLLLLullDDlddrrrurUddlllluuruu"
+    "rrdRRllulluurrrdrrdrdddLLrruuulullulllddddlluuRlddrddrrrrUrrruuurrddLruu"
+    "llluurrDullddrdDrruuLLruulldllullldDrrdrrRlllulluurrrdrrurrddlDllllullll"
+    "ddrddrrrurUddlllluuluurrrrdRRldddlllluurURldlddrUU",
+    "dddllluLdrrrruulULLLrrrdrddlUruulllluuullddddlddrUUluuuurrrdddrrrrddlUru"
+    "LLrdddllulLLuluuuurrrdrrrDulllullddlddrddlUUrUUdLuuurrrdrrrdDuullluurrrD"
+    "DlllddLLddrrdrrruruullLLuurrrDulllulllddrdddrrdrrruruuLLruulllddLruurrrd"
+    "dlLLrrrrddlUruLLrdddllulllulUUrUdllluurrRRlddlddrUUdddrrdrrruuuuulllddLL"
+    "rruurrrddlLLrrrdddllullluuulUdrddlUU",
 };
 
 static Direction letter_to_dir(char c) {
