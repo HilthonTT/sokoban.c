@@ -152,7 +152,8 @@ int levels_import(const char *text, int *first) {
       trimmed--;
     }
     if (is_board_line(line, trimmed)) {
-      if (len + trimmed + 2 > sizeof buf) {
+      /* Room for the line, its newline and the final terminator. */
+      if (trimmed + 2 > sizeof buf - len) {
         overflow = true;
       } else {
         memcpy(buf + len, line, trimmed);

@@ -302,6 +302,9 @@ static int search(Solver *s, const Game *game) {
       }
     }
   }
+  if (n != s->box_count) {
+    return -1;
+  }
   for (int i = 0; i < n; i++) {
     if (s->dist[boxes[i]] == NO_DIST) {
       return -1;
@@ -371,7 +374,10 @@ static int expand_moves(const Solver *s, const Game *game, int node,
                         Direction *out, int max) {
   static Game sim;
   int pushes = s->cost[node];
-  int *chain = malloc((size_t)(pushes > 0 ? pushes : 1) * sizeof(int));
+  if (pushes <= 0) {
+    return 0;
+  }
+  int *chain = malloc((size_t)pushes * sizeof(int));
   if (chain == NULL) {
     return -1;
   }
