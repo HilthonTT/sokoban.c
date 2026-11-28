@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sokobani: a box-pushing puzzle game in C</title>
+    <meta
+      name="description"
+      content="A box-pushing puzzle game written in C11 with raylib: 30 levels, a built-in solver, mouse control, undo and custom XSB level packs."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Sokobani" />
+    <meta
+      property="og:description"
+      content="A box-pushing puzzle game written in C11 with raylib."
+    />
+    <meta property="og:url" content="https://hilthontt.github.io/sokobani.c/" />
+    <meta
+      property="og:image"
+      content="https://hilthontt.github.io/sokobani.c/media/social_preview.png"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#546874" />
+    <link rel="icon" href="media/favicon.png" type="image/png" />
+    <style>
+      @font-face {
+        font-family: "Kenney Future";
+        src: url(assets/fonts/KenneyFuture.ttf) format("truetype");
+        font-display: swap;
+      }
+      @font-face {
+        font-family: "Kenney Future Narrow";
+        src: url(assets/fonts/KenneyFutureNarrow.ttf) format("truetype");
+        font-display: swap;
+      }
+
+      :root {
+        /* Colours from src/frontend/ui.c */
+        --bg-top: #546874;
+        --bg-bottom: #323e4a;
+        --ink: #3a4052;
+        --ink-muted: #7c8298;
+        --white: #fafbff;
+        --accent: #ffc828;
+        --success: #26ba78;
+        --panel: #dcdee8;
+        --shadow: rgba(0, 0, 0, 0.27);
+        --t: 56px; /* tile size */
+        --s: calc(var(--t) / 64px);
+        --display: "Kenney Future", system-ui, sans-serif;
+        --narrow: "Kenney Future Narrow", system-ui, sans-serif;
+        --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      }
+      @media (max-width: 640px) {
+        :root {
+          --t: 36px;
+        }
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        background: var(--bg-bottom);
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background:
+          linear-gradient(var(--bg-top), var(--bg-bottom) 900px) no-repeat,
+          var(--bg-bottom);
+        color: var(--white);
+        font: 17px/1.6 var(--body);
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--accent);
+      }
+      img {
+        max-width: 100%;
+        display: block;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 16px;
+      }
+
+      /* ---- Text styles ------------------------------------------------------- */
+      .logo {
+        font: 400 clamp(44px, 11vw, 104px)/1 var(--display);
+        letter-spacing: 0.06em;
+        margin: 0;
+        text-shadow:
+          0 4px 0 #26303c,
+          0 8px 0 rgba(0, 0, 0, 0.25);
+      }
+      .tagline {
+        font: 400 clamp(14px, 2.6vw, 22px)/1.3 var(--narrow);
+        letter-spacing: 0.18em;
+        opacity: 0.82;
+        margin: 18px 0 0;
+      }
+      h2 {
+        font: 400 clamp(22px, 4vw, 32px)/1.2 var(--display);
+        letter-spacing: 0.05em;
+        margin: 0 0 24px;
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      }
+      h3 {
+        font: 400 17px/1.3 var(--display);
+        letter-spacing: 0.06em;
+        margin: 0 0 6px;
+      }
+      .label {
+        font-family: var(--narrow);
+        letter-spacing: 0.14em;
+      }
+
+      /* ---- Kenney UI pieces -------------------------------------------------- */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        min-height: 56px;
+        border-style: solid;
+        border-width: 12px 12px 16px;
+        border-image: url(assets/ui/button_grey.png) 12 12 16 fill / 12px 12px
+          16px stretch;
+        padding: 0 16px;
+        font: 400 18px/1 var(--display);
+        letter-spacing: 0.1em;
+        text-decoration: none;
+        color: var(--ink);
+        filter: drop-shadow(1px 4px 0 rgba(0, 0, 0, 0.18));
+        transition: transform 0.08s;
+      }
+      .btn:hover {
+        outline: 3px solid rgba(255, 255, 255, 0.7);
+        outline-offset: 4px;
+        border-radius: 6px;
+      }
+      .btn:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+        border-radius: 6px;
+      }
+      .btn:active {
+        transform: translateY(4px);
+        filter: none;
+      }
+      .btn.blue {
+        border-image-source: url(assets/ui/button_blue.png);
+        color: var(--white);
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      }
+      .btn.green {
+        border-image-source: url(assets/ui/button_green.png);
+        color: var(--white);
+        text-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      }
+      .btn.blue:active {
+        border-image-source: url(assets/ui/button_blue_pressed.png);
+      }
+      .btn.green:active {
+        border-image-source: url(assets/ui/button_green_pressed.png);
+      }
+      .btn:active:not(.blue):not(.green) {
+        border-image-source: url(assets/ui/button_grey_pressed.png);
+      }
+      .btn img {
+        width: 18px;
+        height: auto;
+      }
+
+      .key {
+        display: inline-block;
+        min-width: 34px;
+        padding: 0 4px;
+        border-style: solid;
+        border-width: 8px;
+        border-image: url(assets/ui/field.png) 8 fill / 8px stretch;
+        box-shadow: 0 3px 0 rgba(58, 64, 82, 0.35);
+        border-radius: 5px;
+        color: var(--ink);
+        font: 400 12px/1 var(--display);
+        letter-spacing: 0.06em;
+        text-align: center;
+        white-space: nowrap;
+      }
+
+      .panel {
+        background: var(--panel);
+        color: var(--ink);
+        border-radius: 10px;
+        box-shadow:
+          0 6px 0 rgba(0, 0, 0, 0.18),
+          inset 0 -4px 0 rgba(58, 64, 82, 0.12);
+      }
+
+      /* ---- Sprites (assets/sprites/sokoban_spritesheet.png, 600x598) -------- */
+      .spr {
+        display: block;
+        width: var(--t);
+        height: var(--t);
+        background: url(assets/sprites/sokoban_spritesheet.png) no-repeat;
+        background-size: calc(600px * var(--s)) calc(598px * var(--s));
+        image-rendering: auto;
+      }
+      .floor {
+        background-position: calc(-192px * var(--s)) calc(-528px * var(--s));
+      }
+      .goalfloor {
+        background-position: calc(-320px * var(--s)) calc(-320px * var(--s));
+      }
+      .wall {
+        background-position: calc(-384px * var(--s)) calc(-320px * var(--s));
+      }
+      .crate {
+        background-position: calc(-384px * var(--s)) calc(-192px * var(--s));
+      }
+      .crate.done {
+        background-position: calc(-384px * var(--s)) 0;
+      }
+      .player {
+        width: calc(45px * var(--s));
+        height: calc(50px * var(--s));
+        background-position: calc(-512px * var(--s)) calc(-108px * var(--s));
+      }
+      .player.walk {
+        background-position: calc(-493px * var(--s)) calc(-548px * var(--s));
+      }
+
+      /* ---- Hero -------------------------------------------------------------- */
+      .hero {
+        text-align: center;
+        padding-block: 72px 48px;
+      }
+      .scene {
+        position: relative;
+        display: flex;
+        width: calc(var(--t) * 8);
+        margin: 40px auto 44px;
+      }
+      .scene .wall {
+        filter: drop-shadow(3px 6px 0 var(--shadow));
+        position: relative;
+        z-index: 1;
+      }
+      .scene .mover {
+        position: absolute;
+        top: 0;
+        left: calc(var(--t) * 2);
+        width: var(--t);
+        height: var(--t);
+        animation: push 5s infinite;
+      }
+      .scene .mover .crate {
+        position: absolute;
+        inset: 0;
+        filter: drop-shadow(4px 6px 0 var(--shadow));
+      }
+      .scene .mover .crate.done {
+        animation: arrive 5s infinite step-end;
+        opacity: 0;
+      }
+      .scene .mover .player {
+        position: absolute;
+        left: calc(var(--t) * -1 + (var(--t) - 45px * var(--s)) / 2);
+        top: calc((var(--t) - 50px * var(--s)) / 2);
+        animation: walk 5s infinite step-end;
+      }
+      .scene .mover .player::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        left: 14%;
+        right: 14%;
+        bottom: -6%;
+        height: 18%;
+        border-radius: 50%;
+        background: var(--shadow);
+      }
+      /* The crate is pushed four tiles in 3.2s (64% of 5s), one eased step per
+   tile, then rests on the goal, as in the game's main menu. */
+      @keyframes push {
+        0% {
+          transform: translateX(0);
+          animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+        }
+        16% {
+          transform: translateX(var(--t));
+          animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+        }
+        32% {
+          transform: translateX(calc(var(--t) * 2));
+          animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+        }
+        48% {
+          transform: translateX(calc(var(--t) * 3));
+          animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+        }
+        64%,
+        100% {
+          transform: translateX(calc(var(--t) * 4));
+        }
+      }
+      @keyframes arrive {
+        0% {
+          opacity: 0;
+        }
+        64% {
+          opacity: 1;
+        }
+      }
+      @keyframes walk {
+        0%,
+        8%,
+        16%,
+        24%,
+        32%,
+        40%,
+        48%,
+        56%,
+        64% {
+          background-position: calc(-512px * var(--s)) calc(-108px * var(--s));
+        }
+        4%,
+        12%,
+        20%,
+        28%,
+        36%,
+        44%,
+        52%,
+        60% {
+          background-position: calc(-493px * var(--s)) calc(-548px * var(--s));
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .scene .mover {
+          animation: none;
+          transform: translateX(calc(var(--t) * 4));
+        }
+        .scene .mover .crate.done {
+          animation: none;
+          opacity: 1;
+        }
+        .scene .mover .player {
+          animation: none;
+        }
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        justify-content: center;
+      }
+      .meta {
+        margin-top: 26px;
+        font-size: 13px;
+        opacity: 0.6;
+      }
+
+      /* ---- Sections ---------------------------------------------------------- */
+      section.wrap {
+        padding-block: 40px 56px;
+      }
+      .shot {
+        padding: 12px;
+        max-width: 880px;
+        margin: 0 auto;
+      }
+      .shot img {
+        border-radius: 6px;
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 20px;
+      }
+      .feature {
+        padding: 22px 22px 24px;
+        display: flex;
+        gap: 16px;
+        align-items: flex-start;
+      }
+      .feature .spr {
+        --t: 40px;
+        flex: none;
+      }
+      .feature p {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.55;
+        color: #4c5268;
+      }
+
+      .demos {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 24px;
+      }
+      .demo {
+        padding: 12px 12px 18px;
+      }
+      .demo img {
+        border-radius: 6px;
+        width: 100%;
+      }
+      .demo h3 {
+        margin: 16px 6px 4px;
+      }
+      .demo p {
+        margin: 0 6px;
+        font-size: 15px;
+        color: #4c5268;
+      }
+
+      .start {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 24px;
+        align-items: start;
+      }
+      pre {
+        margin: 0;
+        padding: 20px 22px;
+        overflow-x: auto;
+        background: #252e38;
+        border-radius: 10px;
+        box-shadow:
+          inset 0 2px 0 rgba(0, 0, 0, 0.25),
+          0 1px 0 rgba(255, 255, 255, 0.06);
+        font: 14px/1.7 var(--mono);
+        color: #e6e9f2;
+      }
+      pre .c {
+        color: #8a94a8;
+      }
+      .start p {
+        margin: 0 0 14px;
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.92em;
+      }
+      :not(pre) > code {
+        background: rgba(0, 0, 0, 0.22);
+        padding: 1px 6px;
+        border-radius: 4px;
+      }
+
+      .controls {
+        padding: 8px 24px;
+      }
+      .controls dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0 22px;
+        margin: 0;
+      }
+      .controls dt,
+      .controls dd {
+        padding: 12px 0;
+        border-bottom: 1px solid rgba(58, 64, 82, 0.12);
+        margin: 0;
+      }
+      .controls dt {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .controls dd {
+        font-size: 15px;
+        align-self: center;
+      }
+      .controls dl > :nth-last-child(-n + 2) {
+        border-bottom: 0;
+      }
+      @media (max-width: 640px) {
+        .controls dl {
+          grid-template-columns: 1fr;
+        }
+        .controls dt {
+          border-bottom: 0;
+          padding-bottom: 4px;
+        }
+        .controls dd {
+          padding-top: 0;
+        }
+      }
+
+      footer.wrap {
+        padding-block: 40px 56px;
+        text-align: center;
+        font-size: 14px;
+        color: rgba(250, 251, 255, 0.65);
+      }
+      footer .label {
+        font-size: 13px;
+        display: block;
+        margin-bottom: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hero wrap">
+      <h1 class="logo">SOKOBANI</h1>
+      <p class="tagline">A BOX-PUSHING PUZZLE GAME</p>
+
+      <div class="scene" aria-hidden="true">
+        <span class="spr wall"></span>
+        <span class="spr floor"></span>
+        <span class="spr floor"></span>
+        <span class="spr floor"></span>
+        <span class="spr floor"></span>
+        <span class="spr floor"></span>
+        <span class="spr goalfloor"></span>
+        <span class="spr wall"></span>
+        <div class="mover">
+          <span class="spr crate"></span>
+          <span class="spr crate done"></span>
+          <span class="spr player"></span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a class="btn blue" href="https://github.com/HilthonTT/sokobani.c"
+          ><img src="assets/ui/icon_play.png" alt="" />GET THE SOURCE</a
+        >
+        <a class="btn" href="#build">BUILD IT</a>
+      </div>
+      <p class="meta label">C11 &middot; RAYLIB 5.5 &middot; MIT LICENSE</p>
+    </header>
+
+    <main>
+      <section class="wrap">
+        <div class="panel shot">
+          <img
+            src="media/screenshot.png"
+            width="1024"
+            height="768"
+            alt="A level in progress: the player stands between two crates, one crate already green on its goal, with the level counter, box count and move counters along the top and undo, redo, restart, solve and controls buttons along the bottom."
+          />
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>WHAT'S IN THE BOX</h2>
+        <div class="features">
+          <div class="panel feature">
+            <span class="spr crate"></span>
+            <div>
+              <h3>30 LEVELS</h3>
+              <p>
+                From a single crate up to seven. Every built-in level is checked
+                against the solver in the test suite.
+              </p>
+            </div>
+          </div>
+          <div class="panel feature">
+            <span class="spr crate done"></span>
+            <div>
+              <h3>BUILT-IN SOLVER</h3>
+              <p>
+                Press <span class="key">TAB</span> and it solves the level from
+                where you stand, then plays the solution back.
+              </p>
+            </div>
+          </div>
+          <div class="panel feature">
+            <span class="spr player"></span>
+            <div>
+              <h3>MOUSE OR KEYS</h3>
+              <p>
+                Click a cell to walk there, click a crate to see where it can
+                go, click again to push it there.
+              </p>
+            </div>
+          </div>
+          <div class="panel feature">
+            <span class="spr goalfloor"></span>
+            <div>
+              <h3>CUSTOM LEVELS</h3>
+              <p>
+                Load XSB packs from a <code>levels</code> folder, the clipboard,
+                a dropped file or the command line.
+              </p>
+            </div>
+          </div>
+          <div class="panel feature">
+            <span class="spr wall"></span>
+            <div>
+              <h3>UNDO &amp; REDO</h3>
+              <p>
+                Unlimited undo and redo, instant-move mode, zoom and pan, and
+                sound effects.
+              </p>
+            </div>
+          </div>
+          <div class="panel feature">
+            <span class="spr floor"></span>
+            <div>
+              <h3>ONE BINARY</h3>
+              <p>
+                Plain C11 and raylib. Sprites, fonts and sounds are embedded in
+                the executable.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>SEE IT MOVE</h2>
+        <div class="demos">
+          <div class="panel demo">
+            <img
+              src="media/auto_move.gif"
+              width="1024"
+              height="768"
+              loading="lazy"
+              alt="Mouse control: clicking a crate highlights the cells it can be pushed to, and clicking one walks the player over and pushes it there."
+            />
+            <h3>MOUSE CONTROL</h3>
+            <p>
+              Select a crate, pick a highlighted cell, and the player finds the
+              way.
+            </p>
+          </div>
+          <div class="panel demo">
+            <img
+              src="media/solver.gif"
+              width="1024"
+              height="768"
+              loading="lazy"
+              alt="The solver playing back a full solution to a level."
+            />
+            <h3>SOLVER</h3>
+            <p>Best-first search over box pushes with deadlock pruning.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="wrap" id="build">
+        <h2>BUILD &amp; PLAY</h2>
+        <div class="start">
+          <div>
+            <p>
+              You need a C11 compiler, GNU Make, <code>curl</code> and
+              <code>tar</code>. If raylib 5.5 isn't installed,
+              <code>make</code> downloads and builds it for you.
+            </p>
+            <p>
+              On Debian or Ubuntu, install the X11 and OpenGL headers first:
+            </p>
+            <pre>
+sudo apt install libx11-dev libxrandr-dev \
+  libxinerama-dev libxcursor-dev libxi-dev \
+  libgl1-mesa-dev</pre
+            >
+          </div>
+          <pre><span class="c"># get the code</span>
+git clone https://github.com/HilthonTT/sokobani.c
+cd sokobani.c
+
+<span class="c"># build and run</span>
+make run
+
+<span class="c"># optimized build</span>
+make BUILD=release
+
+<span class="c"># start at level 4, or load a pack</span>
+./build/release/sokobani 4
+./build/release/sokobani pack.xsb</pre>
+        </div>
+      </section>
+
+      <section class="wrap">
+        <h2>CONTROLS</h2>
+        <div class="panel controls">
+          <dl>
+            <dt>
+              <span class="key">&larr;</span><span class="key">&uarr;</span
+              ><span class="key">&darr;</span><span class="key">&rarr;</span
+              ><span class="key">WASD</span>
+            </dt>
+            <dd>Move</dd>
+            <dt><span class="key">CLICK</span></dt>
+            <dd>Walk to a cell, select a crate, push it there</dd>
+            <dt>
+              <span class="key">Z</span><span class="key">U</span
+              ><span class="key">BKSP</span>
+            </dt>
+            <dd>Undo</dd>
+            <dt><span class="key">Y</span><span class="key">CTRL+R</span></dt>
+            <dd>Redo</dd>
+            <dt><span class="key">R</span></dt>
+            <dd>Restart the level</dd>
+            <dt><span class="key">TAB</span></dt>
+            <dd>Solve and play the solution</dd>
+            <dt><span class="key">N</span><span class="key">P</span></dt>
+            <dd>Next / previous level</dd>
+            <dt><span class="key">CTRL+V</span></dt>
+            <dd>Paste XSB levels</dd>
+            <dt><span class="key">?</span><span class="key">F1</span></dt>
+            <dd>Show every control in the game</dd>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap">
+      <span class="label">ART, FONT &amp; SOUNDS BY KENNEY.NL</span>
+      Sprites, UI and sounds from
+      <a href="https://kenney.nl/assets/sokoban">Kenney's Sokoban pack</a> and
+      <a href="https://kenney.nl/assets/ui-pack">UI Pack</a> (CC0). Code under
+      the
+      <a href="https://github.com/HilthonTT/sokobani.c/blob/main/LICENSE"
+        >MIT license</a
+      >.
+    </footer>
+  </body>
+</html>

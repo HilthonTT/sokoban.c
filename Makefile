@@ -77,7 +77,7 @@ endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test media format format-check tidy install uninstall clean help raylib
+.PHONY: all run test media social-preview site format format-check tidy install uninstall clean help raylib
 
 all: $(BIN)
 
@@ -143,6 +143,23 @@ media:
 	  ./build/release-capture/$(TARGET) --capture $(MEDIA_DIR)/$$s.txt || exit 1; \
 	done
 
+# Renders the GitHub social preview into docs/. Needs a display.
+social-preview: | $(RAYLIB_HEADER)
+	@mkdir -p build
+	$(CC) -std=c11 -O2 tools/social_preview.c $(RAYLIB_CFLAGS) $(RAYLIB_LIBS) -o build/social_preview
+	./build/social_preview docs/social_preview.png docs/favicon.png
+
+# Assembles the GitHub Pages site into build/site from site/, the game's
+# fonts, sprites and UI textures, and the media in docs/.
+SITE_DIR := build/site
+
+site:
+	rm -rf $(SITE_DIR)
+	mkdir -p $(SITE_DIR)/assets $(SITE_DIR)/media
+	cp -r site/. $(SITE_DIR)/
+	cp -r assets/fonts assets/ui assets/sprites $(SITE_DIR)/assets/
+	cp docs/*.png docs/*.gif $(SITE_DIR)/media/
+
 format:
 	clang-format -i $(FORMAT_FILES)
 
@@ -163,7 +180,7 @@ clean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test media raylib format format-check tidy install uninstall clean"
+	@echo "Targets: all run test media social-preview site raylib format format-check tidy install uninstall clean"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
 
 -include $(DEPS)
