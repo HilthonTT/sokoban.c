@@ -124,7 +124,7 @@ void ui_load(void) {
   load_font_set((Blob)BLOB(ASSET_KENNEYFUTURENARROW_TTF), BODY_PX, BODY_SIZES,
                 body_fonts);
 
-  sprites = load_texture((Blob)BLOB(ASSET_SOKOBAN_SPRITESHEET_PNG));
+  sprites = load_texture((Blob)BLOB(ASSET_SOKOBANI_SPRITESHEET_PNG));
   const Blob raised[UI_COLOR_COUNT] = {
       BLOB(ASSET_BUTTON_GREY_PNG),  BLOB(ASSET_BUTTON_BLUE_PNG),
       BLOB(ASSET_BUTTON_GREEN_PNG), BLOB(ASSET_BUTTON_YELLOW_PNG),

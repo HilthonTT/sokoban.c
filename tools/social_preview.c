@@ -147,7 +147,7 @@ int main(int argc, char **argv) {
   SetConfigFlags(FLAG_WINDOW_HIDDEN | FLAG_MSAA_4X_HINT);
   InitWindow(W, H, "social preview");
 
-  sprites = LoadTexture("assets/sprites/sokoban_spritesheet.png");
+  sprites = LoadTexture("assets/sprites/sokobani_spritesheet.png");
   display_big = LoadFontEx("assets/fonts/KenneyFuture.ttf", 128, NULL, 0);
   display = LoadFontEx("assets/fonts/KenneyFuture.ttf", 48, NULL, 0);
   narrow = LoadFontEx("assets/fonts/KenneyFutureNarrow.ttf", 48, NULL, 0);
@@ -204,7 +204,7 @@ int main(int argc, char **argv) {
 
   /* The crate sprite doubles as the website's favicon. */
   if (ok && argc > 2) {
-    Image sheet = LoadImage("assets/sprites/sokoban_spritesheet.png");
+    Image sheet = LoadImage("assets/sprites/sokobani_spritesheet.png");
     Image icon = ImageFromImage(sheet, SPRITE_BOX);
     ok = ExportImage(icon, argv[2]);
     UnloadImage(icon);

@@ -1,11 +1,11 @@
-# sokoban.c
+# sokobani.c
 
-[![CI](https://github.com/HilthonTT/sokoban.c/actions/workflows/ci.yml/badge.svg)](https://github.com/HilthonTT/sokoban.c/actions/workflows/ci.yml)
+[![CI](https://github.com/HilthonTT/sokobani.c/actions/workflows/ci.yml/badge.svg)](https://github.com/HilthonTT/sokobani.c/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A box-pushing puzzle game written in C11.
 
-![sokoban gameplay](docs/screenshot.png)
+![sokobani gameplay](docs/screenshot.png)
 
 - 30 built-in levels that ramp up from a single crate to seven, every one checked against the solver in the test suite.
 - A main menu, a level select that tracks which levels you have solved this session, and a pause menu.
@@ -33,8 +33,8 @@ A box-pushing puzzle game written in C11.
 ## Building
 
 ```sh
-make                  # debug build -> build/debug/sokoban
-make BUILD=release    # optimized build -> build/release/sokoban
+make                  # debug build -> build/debug/sokobani
+make BUILD=release    # optimized build -> build/release/sokobani
 make BUILD=sanitize   # ASan + UBSan build
 make run              # build and run
 ```

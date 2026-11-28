@@ -28,7 +28,7 @@ static const float TOOL_H = 48.0f;
 
 static const Color COLOR_TARGET = {246, 170, 60, 255};
 
-/* Regions of assets/sprites/sokoban_spritesheet.png (Kenney Sokoban pack). */
+/* Regions of assets/sprites/sokobani_spritesheet.png (Kenney Sokoban pack). */
 static const Rectangle SPRITE_FLOOR = {192, 528, 64, 64};
 static const Rectangle SPRITE_GOAL_FLOOR = {320, 320, 64, 64};
 static const Rectangle SPRITE_GOAL_MARK = {0, 576, 20, 20};
