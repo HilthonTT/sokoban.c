@@ -7,10 +7,16 @@ A box-pushing puzzle game written in C11.
 
 ![sokoban gameplay](docs/screenshot.png)
 
+- 30 built-in levels that ramp up from a single crate to seven, every one checked against the solver in the test suite.
+- A main menu, a level select that tracks which levels you have solved this session, and a pause menu.
+- Custom levels: load XSB packs from a `levels` folder, the clipboard, a dropped file or the command line.
 - Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
-- A built-in solver (`Tab`) that solves simple levels from the current position and plays the solution back.
-- Undo and redo, instant-move mode, zoom and pan.
-- Import levels in XSB format from the clipboard, a dropped file or the command line, and export the current position to the clipboard.
+- A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back.
+- Undo and redo, instant-move mode, zoom and pan, and sound effects.
+
+| Main menu                     | Level select                              |
+| ----------------------------- | ----------------------------------------- |
+| ![Main menu](docs/menu.png)   | ![Level select](docs/level_select.png)    |
 
 ## Requirements
 
@@ -38,25 +44,26 @@ Use `CC=clang` or `CC=gcc` to pick a compiler and `WERROR=1` to treat warnings a
 ## Playing
 
 ```sh
-make run                          # start at level 1
-./build/debug/sokoban 4          # start at level 4
-./build/debug/sokoban pack.xsb   # import levels from an XSB file
+make run                          # open the main menu
+./build/debug/sokobani 4          # start at level 4
+./build/debug/sokobani pack.xsb   # import levels from an XSB file and play them
 ```
 
-Push every crate onto a goal marker. A crate turns green when it sits on a goal. The window is resizable (minimum 800x600) and the board scales to fit.
+Push every crate onto a goal marker. A crate turns green when it sits on a goal. The window is resizable (minimum 800x600) and the board scales to fit. Everything in the menus works with the mouse or with the arrow keys and Enter.
 
 | Input                                | Action                                      |
 | ------------------------------------ | ------------------------------------------- |
 | arrows / `WASD` / `HJKL`             | move                                        |
 | left click                           | walk to a cell, select a box, push it there |
 | `U` / `Z` / Backspace / `Ctrl+Z`     | undo                                        |
-| `Ctrl+Shift+Z` / `Ctrl+R` / `Ctrl+Y` | redo                                        |
+| `Y` / `Ctrl+Shift+Z` / `Ctrl+R` / `Ctrl+Y` | redo                                  |
 | mouse button 4 / 5                   | undo / redo                                 |
 | `R`                                  | restart level                               |
 | `N` / `P`, `]` / `[`                 | next / previous level                       |
 | `Ctrl+]` / `Ctrl+[`                  | next / previous unsolved level              |
 | `Tab`                                | solve and play the solution (again to stop) |
 | `I`                                  | toggle instant moves                        |
+| `M`                                  | toggle sound                                |
 | mouse wheel, `=` / `-`               | zoom in / out                               |
 | right drag                           | pan                                         |
 | `0`                                  | reset zoom and pan                          |
@@ -65,19 +72,32 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal.
 | Enter / Space                        | continue after a level                      |
 | F11                                  | toggle fullscreen                           |
 | `?` / F1                             | show or hide controls                       |
-| Esc                                  | quit                                        |
+| Esc                                  | pause menu, or back out of a menu           |
 
 | Mouse control                    | Solver                     |
 | -------------------------------- | -------------------------- |
 | ![Auto move](docs/auto_move.gif) | ![Solver](docs/solver.gif) |
 
-The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. Imported levels and solved marks last for the session only.
+The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions.
+
+### Custom levels
+
+Open **Custom levels** from the main menu to see the level files the game found. It looks for `.xsb`, `.sok` and `.txt` files in:
+
+- `levels/` in the current directory. The repository ships `levels/examples.xsb`, which also documents the format.
+- your user levels folder: `~/.local/share/sokobani/levels` on Linux (or `$XDG_DATA_HOME/sokobani/levels`), `~/Library/Application Support/sokobani/levels` on macOS, and `%APPDATA%\sokobani\levels` on Windows. **Open folder** creates and opens it.
+
+Pick a file to load it as a pack; its levels get their own tab in the level select. A file can hold any number of levels in XSB notation, and a `Title:` line before or after a board names the level. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels and solved marks last for the session only.
 
 ## Credits
 
-Tiles, crates and the player character are from the [Sokoban pack](https://kenney.nl/assets/sokoban) by Kenney (CC0), in `assets/sprites/`.
+All art, the font and the sound effects are by [Kenney](https://kenney.nl) (CC0):
 
-The interface font is [DejaVu Sans](https://dejavu-fonts.github.io/) Bold (Bitstream Vera license, see `assets/fonts/DejaVu-LICENSE.txt`). Fonts and sprites are embedded in the executable at build time.
+- Tiles, crates and the player character are from the [Sokoban pack](https://kenney.nl/assets/sokoban), in `assets/sprites/`.
+- Buttons, panels and icons are from the [UI Pack](https://kenney.nl/assets/ui-pack), in `assets/ui/`, and the click sounds are from the same pack, in `assets/sounds/`.
+- The interface fonts are Kenney Future and Kenney Future Narrow, from the same pack, in `assets/fonts/`.
+
+All assets are embedded in the executable at build time.
 
 ## Testing
 
@@ -92,8 +112,11 @@ make BUILD=sanitize test
 make format         # apply clang-format
 make format-check   # verify formatting
 make tidy           # run clang-tidy
+make media          # re-record the screenshots and GIFs in docs/
 make help           # list targets and variables
 ```
+
+`make media` builds the game with `CAPTURE=1`, which adds a `--capture SCRIPT` option that drives the game from a script of key presses and clicks and saves screenshots and GIFs. The scripts are generated by `tools/media/make_scripts.py`. It needs a display and the raylib that `make` downloads.
 
 ## Installing
 
@@ -106,12 +129,15 @@ make BUILD=release PREFIX=$HOME/.local install
 ## Project layout
 
 ```
-src/        game sources
-assets/     font and spritesheet embedded into the executable
-docs/       screenshots and recordings for this README
-tests/      unit tests and the minimal test harness
-build/      build output (ignored)
-.github/    CI workflow and issue/PR templates
+src/            game logic, level list and solver (no raylib, unit tested)
+src/frontend/   raylib frontend: widgets, menus and the play screen
+assets/         fonts, sprites, UI images and sounds embedded into the executable
+levels/         example level pack, scanned by the Custom levels screen
+docs/           screenshots and recordings for this README
+tools/          capture support and scripts for make media
+tests/          unit tests and the minimal test harness
+build/          build output (ignored)
+.github/        CI workflow and issue/PR templates
 ```
 
 ## Contributing
