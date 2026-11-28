@@ -957,7 +957,7 @@ static void handle_click(App *app, int x, int y) {
 
 static void import_text(App *app, const char *text) {
   int first = 0;
-  int added = levels_import(text, &first);
+  int added = levels_import(text, "Imported", &first);
   if (added == 0) {
     set_message(app, "No new levels found");
     return;

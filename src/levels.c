@@ -2,8 +2,10 @@
 
 #include "game.h"
 
+#include <ctype.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -78,11 +80,31 @@ static const char *const LEVELS[] = {
 
 enum { BUILTIN_COUNT = sizeof LEVELS / sizeof LEVELS[0] };
 
-static char *imported[LEVELS_MAX];
+enum { BOARD_BUF = (GAME_MAX_WIDTH + 1) * GAME_MAX_HEIGHT + 1 };
+
+typedef struct {
+  char *board;
+  char *title;
+  int pack;
+} Imported;
+
+typedef struct {
+  char name[LEVELS_NAME_MAX];
+  int first;
+  int count;
+} Pack;
+
+static Imported imported[LEVELS_MAX];
 static int imported_count = 0;
+static Pack packs[LEVELS_PACK_MAX] = {{"Classic", 0, BUILTIN_COUNT}};
+static int pack_count = 1;
 
 int levels_count(void) {
   return BUILTIN_COUNT + imported_count;
+}
+
+int levels_builtin_count(void) {
+  return BUILTIN_COUNT;
 }
 
 const char *levels_get(int index) {
@@ -92,7 +114,37 @@ const char *levels_get(int index) {
   if (index < BUILTIN_COUNT) {
     return LEVELS[index];
   }
-  return imported[index - BUILTIN_COUNT];
+  return imported[index - BUILTIN_COUNT].board;
+}
+
+const char *levels_title(int index) {
+  if (index < BUILTIN_COUNT || index >= levels_count()) {
+    return NULL;
+  }
+  return imported[index - BUILTIN_COUNT].title;
+}
+
+int levels_pack(int index) {
+  if (index < BUILTIN_COUNT || index >= levels_count()) {
+    return 0;
+  }
+  return imported[index - BUILTIN_COUNT].pack;
+}
+
+int levels_pack_count(void) {
+  return pack_count;
+}
+
+const char *levels_pack_name(int pack) {
+  return pack >= 0 && pack < pack_count ? packs[pack].name : NULL;
+}
+
+int levels_pack_first(int pack) {
+  return pack >= 0 && pack < pack_count ? packs[pack].first : 0;
+}
+
+int levels_pack_size(int pack) {
+  return pack >= 0 && pack < pack_count ? packs[pack].count : 0;
 }
 
 static bool is_board_line(const char *line, size_t len) {
@@ -106,43 +158,179 @@ static bool is_board_line(const char *line, size_t len) {
   return wall;
 }
 
-static bool contains(const char *level) {
+static int find(const char *level) {
   for (int i = 0; i < levels_count(); i++) {
     if (strcmp(levels_get(i), level) == 0) {
-      return true;
+      return i;
     }
   }
-  return false;
+  return -1;
 }
 
-/* Validates the board in buf and appends it. Returns true if added. */
-static bool add_level(const char *buf) {
+static char *copy_string(const char *text, size_t len) {
+  char *copy = malloc(len + 1);
+  if (copy != NULL) {
+    memcpy(copy, text, len);
+    copy[len] = '\0';
+  }
+  return copy;
+}
+
+/* The pack that new levels named name go into: the last pack if it has that
+   name, so importing a file again extends it, otherwise a new one. Returns
+   -1 if there is no room for another pack. */
+static int open_pack(const char *name) {
+  Pack *last = &packs[pack_count - 1];
+  if (pack_count > 1 && strcmp(last->name, name) == 0 &&
+      last->first + last->count == levels_count()) {
+    return pack_count - 1;
+  }
+  if (pack_count >= LEVELS_PACK_MAX) {
+    return -1;
+  }
+  Pack *pack = &packs[pack_count];
+  snprintf(pack->name, sizeof pack->name, "%s", name);
+  pack->first = levels_count();
+  pack->count = 0;
+  return pack_count++;
+}
+
+typedef struct {
+  const char *pack_name;
+  bool dry;
+  int pack;
+  int first;
+  int added;
+} ImportState;
+
+/* Validates the board in buf and appends it unless it is already in the
+   list. */
+static void add_level(ImportState *state, const char *buf, const char *title,
+                      size_t title_len) {
   static Game game;
-  if (levels_count() >= LEVELS_MAX || contains(buf) ||
-      !game_load(&game, buf, NULL)) {
+  if (!game_load(&game, buf, NULL)) {
+    return;
+  }
+  if (state->dry) {
+    state->added++;
+    return;
+  }
+  int existing = find(buf);
+  if (existing >= 0) {
+    if (state->first < 0) {
+      state->first = existing;
+    }
+    return;
+  }
+  if (levels_count() >= LEVELS_MAX) {
+    return;
+  }
+  if (state->pack < 0) {
+    state->pack = open_pack(state->pack_name);
+    if (state->pack < 0) {
+      return;
+    }
+  }
+  Imported *level = &imported[imported_count];
+  level->board = copy_string(buf, strlen(buf));
+  level->title = title_len > 0 ? copy_string(title, title_len) : NULL;
+  if (level->board == NULL) {
+    free(level->title);
+    return;
+  }
+  level->pack = state->pack;
+  if (state->first < 0) {
+    state->first = levels_count();
+  }
+  imported_count++;
+  packs[state->pack].count++;
+  state->added++;
+}
+
+static bool starts_with(const char *line, size_t len, const char *prefix) {
+  size_t n = strlen(prefix);
+  if (len < n) {
     return false;
   }
-  size_t size = strlen(buf) + 1;
-  char *copy = malloc(size);
-  if (copy == NULL) {
-    return false;
+  for (size_t i = 0; i < n; i++) {
+    if (tolower((unsigned char)line[i]) != prefix[i]) {
+      return false;
+    }
   }
-  memcpy(copy, buf, size);
-  imported[imported_count++] = copy;
   return true;
 }
 
-int levels_import(const char *text, int *first) {
-  enum { BUF_SIZE = (GAME_MAX_WIDTH + 1) * GAME_MAX_HEIGHT + 1 };
-  char buf[BUF_SIZE];
+/* The title a text line gives, from "Title: name", or from "; name" if
+   comments is set. Writes its start and returns its length, 0 if the line is
+   not a title. */
+static size_t title_of(const char *line, size_t len, bool comments,
+                       const char **start) {
+  size_t skip = 0;
+  if (starts_with(line, len, "title:")) {
+    skip = 6;
+  } else if (comments && len > 0 && line[0] == ';') {
+    skip = 1;
+  } else {
+    return 0;
+  }
+  while (skip < len && line[skip] == ' ') {
+    skip++;
+  }
+  size_t n = len - skip;
+  if (n >= LEVELS_NAME_MAX) {
+    n = LEVELS_NAME_MAX - 1;
+  }
+  *start = line + skip;
+  return n;
+}
+
+/* XSB files put a level's "Title:" line either before or after its board.
+   Titles follow boards if the first one comes after the first board. */
+static bool titles_follow(const char *text) {
+  bool board = false;
+  const char *line = text;
+  for (;;) {
+    size_t len = strcspn(line, "\r\n");
+    if (starts_with(line, len, "title:")) {
+      return board;
+    }
+    board = board || is_board_line(line, len);
+    if (line[len] == '\0') {
+      return false;
+    }
+    line += len + 1;
+  }
+}
+
+static int import_text(const char *text, ImportState *state);
+
+int levels_import(const char *text, const char *pack_name, int *first) {
+  ImportState state = {pack_name != NULL ? pack_name : "Imported", false, -1,
+                       -1, 0};
+  int added = import_text(text, &state);
+  *first = state.first;
+  return added;
+}
+
+int levels_count_text(const char *text) {
+  ImportState state = {"", true, -1, -1, 0};
+  return import_text(text, &state);
+}
+
+static int import_text(const char *text, ImportState *state) {
+  char buf[BOARD_BUF];
   size_t len = 0;
   bool overflow = false;
-  int added = 0;
+  const char *title = NULL;
+  size_t title_len = 0;
 
-  *first = levels_count();
   if (text == NULL) {
     return 0;
   }
+  bool follow = titles_follow(text);
+  /* With titles after the boards, the finished board waits in buf until the
+     next board starts or the text ends. */
+  bool waiting = false;
   const char *line = text;
   for (;;) {
     size_t line_len = strcspn(line, "\n");
@@ -152,6 +340,12 @@ int levels_import(const char *text, int *first) {
       trimmed--;
     }
     if (is_board_line(line, trimmed)) {
+      if (waiting) {
+        add_level(state, buf, title, title_len);
+        waiting = false;
+        len = 0;
+        title_len = 0;
+      }
       /* Room for the line, its newline and the final terminator. */
       if (trimmed + 2 > sizeof buf - len) {
         overflow = true;
@@ -160,31 +354,46 @@ int levels_import(const char *text, int *first) {
         len += trimmed;
         buf[len++] = '\n';
       }
-    } else if (len > 0) {
-      buf[len] = '\0';
-      if (!overflow && add_level(buf)) {
-        added++;
+    } else {
+      if (len > 0 && !waiting) {
+        buf[len] = '\0';
+        if (overflow) {
+          len = 0;
+          title_len = 0;
+        } else if (follow) {
+          waiting = true;
+          title_len = 0;
+        } else {
+          add_level(state, buf, title, title_len);
+          len = 0;
+          title_len = 0;
+        }
+        overflow = false;
       }
-      len = 0;
-      overflow = false;
+      const char *start = NULL;
+      size_t n = title_of(line, trimmed, !follow, &start);
+      if (n > 0 && (title_len == 0 || !follow)) {
+        title = start;
+        title_len = n;
+      }
     }
     if (line[line_len] == '\0') {
       break;
     }
     line += line_len + 1;
   }
-  if (len > 0) {
+  if (len > 0 && !overflow) {
     buf[len] = '\0';
-    if (!overflow && add_level(buf)) {
-      added++;
-    }
+    add_level(state, buf, title, title_len);
   }
-  return added;
+  return state->added;
 }
 
 void levels_free(void) {
   for (int i = 0; i < imported_count; i++) {
-    free(imported[i]);
+    free(imported[i].board);
+    free(imported[i].title);
   }
   imported_count = 0;
+  pack_count = 1;
 }

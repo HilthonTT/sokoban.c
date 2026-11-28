@@ -20,26 +20,86 @@ static void test_import(void) {
                      "######\n"
                      "#@  ##\n"
                      "######\n";
-  EXPECT_EQ(levels_import(text, &first), 2);
+  EXPECT_EQ(levels_count_text(text), 2);
+  EXPECT_EQ(levels_count_text(NULL), 0);
+  EXPECT_EQ(levels_count(), builtin);
+  EXPECT_EQ(levels_import(text, "pack", &first), 2);
   EXPECT_EQ(first, builtin);
   EXPECT_EQ(levels_count(), builtin + 2);
   EXPECT(strcmp(levels_get(builtin), "#####\n#@$.#\n#####\n") == 0);
   EXPECT(strcmp(levels_get(builtin + 1), "######\n#@ $.#\n######\n") == 0);
+  EXPECT(strcmp(levels_title(builtin), "one") == 0);
+  EXPECT(strcmp(levels_title(builtin + 1), "two") == 0);
+  EXPECT(levels_title(0) == NULL);
 }
 
 static void test_import_skips_duplicates(void) {
   int count = levels_count();
   int first = -1;
-  EXPECT_EQ(levels_import("#####\n#@$.#\n#####", &first), 0);
-  EXPECT_EQ(levels_import(levels_get(0), &first), 0);
-  EXPECT_EQ(levels_import("", &first), 0);
-  EXPECT_EQ(levels_import(NULL, &first), 0);
+  EXPECT_EQ(levels_import("#####\n#@$.#\n#####", "pack", &first), 0);
+  EXPECT_EQ(first, levels_builtin_count());
+  EXPECT_EQ(levels_import(levels_get(0), "pack", &first), 0);
+  EXPECT_EQ(first, 0);
+  EXPECT_EQ(levels_import("", "pack", &first), 0);
+  EXPECT_EQ(first, -1);
+  EXPECT_EQ(levels_import(NULL, "pack", &first), 0);
+  EXPECT_EQ(first, -1);
   EXPECT_EQ(levels_count(), count);
+}
+
+static void test_titles_after_boards(void) {
+  int first = -1;
+  const char *text = "; 1\n"
+                     "#######\n"
+                     "#@ $ .#\n"
+                     "#######\n"
+                     "Title: Corridor\n"
+                     "Author: someone\n"
+                     "\n"
+                     "; 2\n"
+                     "######\n"
+                     "#. $@#\n"
+                     "######\n";
+  EXPECT_EQ(levels_import(text, "after", &first), 2);
+  EXPECT(strcmp(levels_title(first), "Corridor") == 0);
+  EXPECT(levels_title(first + 1) == NULL);
+}
+
+static void test_comment_titles(void) {
+  int first = -1;
+  EXPECT_EQ(levels_import("; Tiny\n#######\n#@$ . #\n#######\n", "c", &first),
+            1);
+  EXPECT(strcmp(levels_title(first), "Tiny") == 0);
+}
+
+static void test_packs(void) {
+  levels_free();
+  int builtin = levels_builtin_count();
+  int first = -1;
+  EXPECT_EQ(levels_pack_count(), 1);
+  EXPECT_EQ(levels_pack_size(0), builtin);
+  EXPECT_EQ(levels_pack(0), 0);
+
+  EXPECT_EQ(levels_import("#####\n#@$.#\n#####\n", "a", &first), 1);
+  EXPECT_EQ(levels_import("######\n#@$ .#\n######\n", "a", &first), 1);
+  EXPECT_EQ(levels_pack_count(), 2);
+  EXPECT(strcmp(levels_pack_name(1), "a") == 0);
+  EXPECT_EQ(levels_pack_first(1), builtin);
+  EXPECT_EQ(levels_pack_size(1), 2);
+
+  EXPECT_EQ(levels_import("#######\n#@$  .#\n#######\n", "b", &first), 1);
+  EXPECT_EQ(levels_pack_count(), 3);
+  EXPECT_EQ(levels_pack(first), 2);
+  EXPECT_EQ(levels_pack_first(2), builtin + 2);
+  EXPECT(levels_pack_name(3) == NULL);
 }
 
 int main(void) {
   RUN_TEST(test_import);
   RUN_TEST(test_import_skips_duplicates);
+  RUN_TEST(test_titles_after_boards);
+  RUN_TEST(test_comment_titles);
+  RUN_TEST(test_packs);
   levels_free();
   return TEST_REPORT();
 }
