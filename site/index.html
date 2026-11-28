@@ -47,8 +47,11 @@
         --success: #26ba78;
         --panel: #dcdee8;
         --shadow: rgba(0, 0, 0, 0.27);
-        --t: 56px; /* tile size */
-        --s: calc(var(--t) / 64px);
+        /* Sprite scale; the sheet's tiles are 64px. Set --s, not --t: custom
+           properties resolve where they are declared, so --t follows a
+           change of --s only on :root. */
+        --s: 0.875;
+        --t: calc(64px * var(--s)); /* tile size */
         --display: "Kenney Future", system-ui, sans-serif;
         --narrow: "Kenney Future Narrow", system-ui, sans-serif;
         --body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -56,7 +59,7 @@
       }
       @media (max-width: 640px) {
         :root {
-          --t: 36px;
+          --s: 0.5625;
         }
       }
 
@@ -81,6 +84,7 @@
       }
       img {
         max-width: 100%;
+        height: auto; /* keep the aspect ratio when max-width shrinks it */
         display: block;
       }
       .wrap {
@@ -205,8 +209,8 @@
       /* ---- Sprites (assets/sprites/sokoban_spritesheet.png, 600x598) -------- */
       .spr {
         display: block;
-        width: var(--t);
-        height: var(--t);
+        width: calc(64px * var(--s));
+        height: calc(64px * var(--s));
         background: url(assets/sprites/sokoban_spritesheet.png) no-repeat;
         background-size: calc(600px * var(--s)) calc(598px * var(--s));
         image-rendering: auto;
@@ -381,20 +385,30 @@
 
       .features {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
         gap: 20px;
       }
+      /* Sprite and title share the first row; the text spans the card below. */
       .feature {
-        padding: 22px 22px 24px;
-        display: flex;
-        gap: 16px;
-        align-items: flex-start;
+        padding: 22px 24px 26px;
+        display: grid;
+        grid-template-columns: 44px 1fr;
+        justify-items: start;
+        gap: 14px 16px;
+        align-items: center;
+      }
+      .feature > div {
+        display: contents;
       }
       .feature .spr {
-        --t: 40px;
-        flex: none;
+        --s: 0.6875; /* 44px */
+        justify-self: center;
+      }
+      .feature h3 {
+        margin: 0;
       }
       .feature p {
+        grid-column: 1 / -1;
         margin: 0;
         font-size: 15px;
         line-height: 1.55;
