@@ -216,19 +216,20 @@ static void draw_text_centered(const char *text, float cx, float y, float size,
   draw_text(text, cx - text_width(text, size) / 2.0f, y, size, color);
 }
 
-/* DrawRectangleRounded takes a roundness relative to the shorter side; this
-   takes a corner radius in pixels instead. */
-static void fill_rounded(Rectangle r, float radius, Color color) {
+/* raylib takes a roundness relative to the shorter side; the helpers below
+   take a corner radius in pixels instead. */
+static float roundness(Rectangle r, float radius) {
   float side = fminf(r.width, r.height);
-  float roundness = side > 0.0f ? fminf(1.0f, 2.0f * radius / side) : 0.0f;
-  DrawRectangleRounded(r, roundness, 8, color);
+  return side > 0.0f ? fminf(1.0f, 2.0f * radius / side) : 0.0f;
+}
+
+static void fill_rounded(Rectangle r, float radius, Color color) {
+  DrawRectangleRounded(r, roundness(r, radius), 8, color);
 }
 
 static void stroke_rounded(Rectangle r, float radius, float thick,
                            Color color) {
-  float side = fminf(r.width, r.height);
-  float roundness = side > 0.0f ? fminf(1.0f, 2.0f * radius / side) : 0.0f;
-  DrawRectangleRoundedLinesEx(r, roundness, 8, thick, color);
+  DrawRectangleRoundedLinesEx(r, roundness(r, radius), 8, thick, color);
 }
 
 static void draw_card(Rectangle r, Color color) {

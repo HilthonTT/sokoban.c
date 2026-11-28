@@ -14,8 +14,6 @@ enum {
 };
 
 static const int STEP[4] = {-W, W, -1, 1};
-static const int DX[4] = {0, 0, -1, 1};
-static const int DY[4] = {-1, 1, 0, 0};
 
 typedef struct {
   int box_count;
@@ -215,9 +213,11 @@ static int heap_pop(Solver *s) {
   return top;
 }
 
-static int heuristic(const Solver *s, const uint16_t *boxes) {
+/* Sum of each box's push distance to its nearest goal. Takes the box count
+   explicitly so only the filled part of boxes is read. */
+static int heuristic(const Solver *s, const uint16_t *boxes, int count) {
   int total = 0;
-  for (int i = 0; i < s->box_count; i++) {
+  for (int i = 0; i < count; i++) {
     total += s->dist[boxes[i]];
   }
   return total;
@@ -318,12 +318,12 @@ static int search(Solver *s, const Game *game) {
   }
   s->parent[root] = -1;
   s->cost[root] = 0;
-  heap_push(s, root, heuristic(s, boxes));
+  heap_push(s, root, heuristic(s, boxes, n));
 
   while (s->heap_len > 0) {
     int node = heap_pop(s);
     memcpy(boxes, node_boxes(s, node), (size_t)n * sizeof boxes[0]);
-    if (heuristic(s, boxes) == 0) {
+    if (heuristic(s, boxes, n) == 0) {
       return node;
     }
     memset(occupied, 0, sizeof occupied);
@@ -357,8 +357,8 @@ static int search(Solver *s, const Game *game) {
             s->push_from[child] = (uint16_t)box;
             s->push_dir[child] = (unsigned char)d;
             s->cost[child] = s->cost[node] + 1;
-            heap_push(s, child,
-                      s->cost[child] + HEURISTIC_WEIGHT * heuristic(s, next));
+            int h = heuristic(s, next, n);
+            heap_push(s, child, s->cost[child] + HEURISTIC_WEIGHT * h);
           }
         }
         occupied[target] = false;
@@ -389,21 +389,14 @@ static int expand_moves(const Solver *s, const Game *game, int node,
   int len = 0;
   for (int k = 0; k < pushes; k++) {
     int box = s->push_from[chain[k]];
-    int d = s->push_dir[chain[k]];
-    int bx = box % W;
-    int by = box / W;
-    int walk =
-        game_walk_path(&sim, bx - DX[d], by - DY[d], out + len, max - len);
-    if (walk < 0 || len + walk >= max) {
+    Direction dir = (Direction)s->push_dir[chain[k]];
+    int added = game_append_push(&sim, box % W, box / W, dir, out + len,
+                                 max - len);
+    if (added < 0) {
       len = -1;
       break;
     }
-    for (int m = 0; m < walk; m++) {
-      game_move(&sim, out[len + m]);
-    }
-    len += walk;
-    game_move(&sim, (Direction)d);
-    out[len++] = (Direction)d;
+    len += added;
   }
   free(chain);
   return len;

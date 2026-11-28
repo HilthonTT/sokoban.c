@@ -71,6 +71,13 @@ bool game_push_targets(const Game *game, int bx, int by, GameMask targets);
 int game_push_path(const Game *game, int bx, int by, int x, int y,
                    Direction *out, int max);
 
+/* Walks behind the box at (bx, by) and pushes it once in dir, applying the
+   moves to game without recording history. Writes the moves to out and
+   returns their count, or -1 if the push is impossible or needs more than
+   max moves. */
+int game_append_push(Game *game, int bx, int by, Direction dir, Direction *out,
+                     int max);
+
 /* Writes the current position as an XSB level. Returns false if size is too
    small. */
 bool game_export(const Game *game, char *buf, size_t size);

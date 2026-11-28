@@ -352,6 +352,22 @@ int game_walk_path(const Game *game, int x, int y, Direction *out, int max) {
   return trace(from, cell_index(x, y), out, max);
 }
 
+int game_append_push(Game *game, int bx, int by, Direction dir, Direction *out,
+                     int max) {
+  int walk = game_walk_path(game, bx - DX[dir], by - DY[dir], out, max);
+  if (walk < 0 || walk >= max) {
+    return -1;
+  }
+  for (int k = 0; k < walk; k++) {
+    step(game, out[k]);
+  }
+  if (step(game, dir) != MOVE_PUSH) {
+    return -1;
+  }
+  out[walk] = dir;
+  return walk + 1;
+}
+
 /* Breadth-first search over box positions. Node (cell * 4 + dir) means the
    box was just pushed in dir onto cell, so the player stands behind it.
    parent[] holds the previous node, NODE_START or NODE_UNSEEN. Returns the
@@ -450,17 +466,11 @@ int game_push_path(const Game *game, int bx, int by, int x, int y,
   int len = 0;
   for (int i = count - 1; i >= 0; i--) {
     Direction dir = pushes[i];
-    int walk =
-        game_walk_path(&sim, bx - DX[dir], by - DY[dir], out + len, max - len);
-    if (walk < 0 || len + walk >= max) {
+    int added = game_append_push(&sim, bx, by, dir, out + len, max - len);
+    if (added < 0) {
       return -1;
     }
-    for (int k = 0; k < walk; k++) {
-      step(&sim, out[len + k]);
-    }
-    len += walk;
-    step(&sim, dir);
-    out[len++] = dir;
+    len += added;
     bx += DX[dir];
     by += DY[dir];
   }

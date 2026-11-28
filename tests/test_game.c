@@ -192,6 +192,18 @@ static void test_push_targets_and_path(void) {
   EXPECT_EQ(game_push_path(&game, 5, 3, 1, 1, path, 256), -1);
 }
 
+static void test_append_push(void) {
+  Direction path[8];
+  EXPECT(game_load(&game, "######\n#@ $.#\n######\n", NULL));
+  EXPECT_EQ(game_append_push(&game, 3, 1, DIR_RIGHT, path, 1), -1);
+  EXPECT_EQ(game_append_push(&game, 3, 1, DIR_LEFT, path, 8), -1);
+  EXPECT_EQ(game_append_push(&game, 3, 1, DIR_RIGHT, path, 8), 2);
+  EXPECT_EQ(path[0], DIR_RIGHT);
+  EXPECT_EQ(path[1], DIR_RIGHT);
+  EXPECT(game_is_solved(&game));
+  EXPECT_EQ(game.history_len, 0);
+}
+
 static void test_export_round_trip(void) {
   static Game copy;
   char buf[256];
@@ -221,6 +233,7 @@ int main(void) {
   RUN_TEST(test_redo);
   RUN_TEST(test_walk_path);
   RUN_TEST(test_push_targets_and_path);
+  RUN_TEST(test_append_push);
   RUN_TEST(test_export_round_trip);
   return TEST_REPORT();
 }
