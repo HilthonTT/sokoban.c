@@ -390,8 +390,8 @@ static int expand_moves(const Solver *s, const Game *game, int node,
   for (int k = 0; k < pushes; k++) {
     int box = s->push_from[chain[k]];
     Direction dir = (Direction)s->push_dir[chain[k]];
-    int added = game_append_push(&sim, box % W, box / W, dir, out + len,
-                                 max - len);
+    int added =
+        game_append_push(&sim, box % W, box / W, dir, out + len, max - len);
     if (added < 0) {
       len = -1;
       break;
