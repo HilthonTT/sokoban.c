@@ -5,6 +5,8 @@
 
 A box-pushing puzzle game written in C11.
 
+![Sokobani gameplay](docs/screenshot.png)
+
 - Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
 - A built-in solver (`Tab`) that solves simple levels from the current position and plays the solution back.
 - Undo and redo, instant-move mode, zoom and pan.
@@ -64,6 +66,10 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal.
 | `?` / F1                               | show or hide controls                          |
 | Esc                                    | quit                                           |
 
+| Mouse control                       | Solver                          |
+| ----------------------------------- | ------------------------------- |
+| ![Auto move](docs/auto_move.gif)    | ![Solver](docs/solver.gif)      |
+
 The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. Imported levels and solved marks last for the session only.
 
 ## Credits
@@ -101,6 +107,7 @@ make BUILD=release PREFIX=$HOME/.local install
 ```
 src/        game sources
 assets/     font and spritesheet embedded into the executable
+docs/       screenshots and recordings for this README
 tests/      unit tests and the minimal test harness
 build/      build output (ignored)
 .github/    CI workflow and issue/PR templates
