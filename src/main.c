@@ -707,7 +707,7 @@ static void draw_help(void) {
   draw_help_column(LEFT, 2, panel.x + pad, y, left_keys);
   draw_help_column(RIGHT, 2, panel.x + pad + left_w + col_gap, y, right_keys);
 
-  static const Hint CLOSE[] = {{"?", "Close"}, {"Esc", "Quit"}};
+  static const Hint CLOSE[] = {{"?", "Close"}, {"Esc", "Close"}};
   draw_hint_row(CLOSE, 2, cx, panel.y + panel.height - 48.0f, 1.0f);
 }
 
@@ -746,9 +746,9 @@ static void draw_complete(const App *app) {
                        COLOR_TEXT);
   }
 
-  Hint hints[3] = {{"Enter", app->all_done ? "Play again" : "Next level"},
-                   {"Z", "Undo"},
-                   {"R", "Replay"}};
+  bool last = app->level + 1 >= levels_count();
+  const char *next = last ? "Play again" : "Next level";
+  Hint hints[3] = {{"Enter", next}, {"Z", "Undo"}, {"R", "Replay"}};
   draw_hint_row(hints, 3, cx, panel.y + panel.height - 62.0f, 1.0f);
 }
 
@@ -794,6 +794,15 @@ static void load_level(App *app, int level) {
   stop_actions(app);
 }
 
+static bool all_solved(const App *app) {
+  for (int i = 0; i < levels_count(); i++) {
+    if (!app->solved[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 static void step_level(App *app, int delta, bool unsolved_only) {
   int count = levels_count();
   for (int i = 1; i <= count; i++) {
@@ -827,7 +836,7 @@ static bool read_direction(Direction *dir) {
   return false;
 }
 
-static bool try_move(App *app, Direction dir) {
+static bool try_move(App *app, Direction dir, float duration) {
   Game *game = &app->game;
   Vector2 from = cell_vec(game->player_x, game->player_y);
   app->facing = dir;
@@ -842,7 +851,7 @@ static bool try_move(App *app, Direction dir) {
   }
   app->anim.active = true;
   app->anim.t = 0.0f;
-  app->anim.duration = queue_running(app) ? AUTO_MOVE_DURATION : MOVE_DURATION;
+  app->anim.duration = duration;
   app->anim.player_from = from;
   app->anim.pushed = result == MOVE_PUSH;
   if (app->anim.pushed) {
@@ -862,7 +871,8 @@ static void start_queue(App *app, int len) {
 
 static void run_queue(App *app) {
   while (queue_running(app) && !app->anim.active) {
-    if (!try_move(app, app->queue[app->queue_pos++])) {
+    Direction dir = app->queue[app->queue_pos++];
+    if (!try_move(app, dir, AUTO_MOVE_DURATION)) {
       clear_queue(app);
       return;
     }
@@ -918,6 +928,7 @@ static void handle_click(App *app, int x, int y) {
   if (is_box_cell(cell)) {
     bool same = app->selected && app->sel_x == x && app->sel_y == y;
     clear_selection(app);
+    clear_queue(app);
     if (same) {
       return;
     }
@@ -1094,7 +1105,7 @@ static void update(App *app, float dt) {
 
   if (level_complete(app)) {
     app->solved[app->level] = true;
-    app->all_done = app->level + 1 >= levels_count();
+    app->all_done = all_solved(app);
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
         IsKeyPressed(KEY_KP_ENTER)) {
       load_level(app, (app->level + 1) % levels_count());
@@ -1105,7 +1116,7 @@ static void update(App *app, float dt) {
   Direction dir;
   if (read_direction(&dir)) {
     stop_actions(app);
-    try_move(app, dir);
+    try_move(app, dir, MOVE_DURATION);
     return;
   }
   if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
