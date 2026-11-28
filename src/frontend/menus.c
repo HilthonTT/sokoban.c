@@ -1,6 +1,7 @@
 #include "menus.h"
 
 #include "play.h"
+#include "textfile.h"
 #include "ui.h"
 
 #include <math.h>
@@ -160,9 +161,7 @@ static void menu_activate(App *app, MenuItem item) {
     }
     break;
   case MENU_LEVELS:
-    app->pack = app->started ? levels_pack(app->level) : 0;
-    app->page = -1;
-    app_show(app, SCREEN_LEVELS);
+    levels_show(app);
     break;
   case MENU_CUSTOM:
     custom_scan(app);
@@ -238,6 +237,12 @@ void menu_screen(App *app, bool interactive) {
 }
 
 /* ---- Level select ------------------------------------------------------- */
+
+void levels_show(App *app) {
+  app->pack = app->started ? levels_pack(app->level) : 0;
+  app->page = -1;
+  app_show(app, SCREEN_LEVELS);
+}
 
 static int solved_in_pack(const App *app, int pack) {
   int first = levels_pack_first(pack);
@@ -493,12 +498,12 @@ static void scan_folder(App *app, const char *folder) {
   FilePathList list = LoadDirectoryFilesEx(folder, ".xsb;.sok;.txt", false);
   for (unsigned int i = 0; i < list.count && app->file_count < PACK_FILES_MAX;
        i++) {
-    char *text = LoadFileText(list.paths[i]);
+    char *text = textfile_read(list.paths[i], TEXTFILE_MAX, true);
     if (text == NULL) {
       continue;
     }
     int levels = levels_count_text(text);
-    UnloadFileText(text);
+    free(text);
     if (levels == 0) {
       continue;
     }
@@ -537,7 +542,7 @@ static int loaded_pack(const char *name) {
 }
 
 static void open_file(App *app, const PackFile *file) {
-  char *text = LoadFileText(file->path);
+  char *text = textfile_read(file->path, TEXTFILE_MAX, true);
   if (text == NULL) {
     ui_play(SFX_ERROR);
     app_message(app, "Could not read that file");
@@ -545,7 +550,7 @@ static void open_file(App *app, const PackFile *file) {
   }
   int first = -1;
   int added = levels_import(text, file->name, &first);
-  UnloadFileText(text);
+  free(text);
   if (first < 0) {
     ui_play(SFX_ERROR);
     app_message(app, "No levels found in that file");

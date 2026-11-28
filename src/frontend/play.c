@@ -1,5 +1,6 @@
 #include "play.h"
 
+#include "menus.h"
 #include "solver.h"
 #include "ui.h"
 
@@ -669,6 +670,14 @@ static void update(App *app, float dt) {
 }
 
 static void check_complete(App *app) {
+  if (app->complete && !game_is_solved(&app->game)) {
+    /* Undo and redo still work on the completion dialog; once they unsolve
+       the level, go back to playing it. */
+    app->complete = false;
+    app->all_done = false;
+    app->focus = -1;
+    return;
+  }
   if (app->complete || !level_complete(app)) {
     return;
   }
@@ -921,7 +930,7 @@ static void draw_complete(App *app) {
     } else if (i == 1) {
       play_restart(app);
     } else {
-      app_show(app, SCREEN_LEVELS);
+      levels_show(app);
     }
     return;
   }
@@ -962,7 +971,7 @@ void pause_overlay(App *app) {
       break;
     case 2:
       play_stop(app);
-      app_show(app, SCREEN_LEVELS);
+      levels_show(app);
       break;
     case 3:
       app_open_overlay(app, OVERLAY_HELP);

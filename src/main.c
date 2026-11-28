@@ -2,6 +2,7 @@
 #include "levels.h"
 #include "menus.h"
 #include "play.h"
+#include "textfile.h"
 #include "ui.h"
 
 #include <raylib.h>
@@ -89,11 +90,14 @@ bool app_nav(App *app, int count) {
 static void import_dropped_files(App *app) {
   FilePathList files = LoadDroppedFiles();
   for (unsigned int i = 0; i < files.count; i++) {
-    char *text = LoadFileText(files.paths[i]);
-    if (text != NULL) {
-      app_import(app, text, GetFileNameWithoutExt(files.paths[i]));
-      UnloadFileText(text);
+    char *text = textfile_read(files.paths[i], TEXTFILE_MAX, true);
+    if (text == NULL) {
+      ui_play(SFX_ERROR);
+      app_message(app, "Could not read that file");
+      continue;
     }
+    app_import(app, text, GetFileNameWithoutExt(files.paths[i]));
+    free(text);
   }
   UnloadDroppedFiles(files);
 }
@@ -243,7 +247,8 @@ int main(int argc, char **argv) {
     app_show(&app, SCREEN_PLAY);
   }
   if (import_path != NULL) {
-    char *text = LoadFileText(import_path);
+    /* Not regular_only, so a pipe such as <(cmd) can be played. */
+    char *text = textfile_read(import_path, TEXTFILE_MAX, false);
     if (text == NULL) {
       fprintf(stderr, "sokobani: cannot read %s\n", import_path);
       ui_unload();
@@ -251,7 +256,7 @@ int main(int argc, char **argv) {
       return EXIT_FAILURE;
     }
     app_import(&app, text, GetFileNameWithoutExt(import_path));
-    UnloadFileText(text);
+    free(text);
   }
 
 #ifdef SOKOBANI_CAPTURE
