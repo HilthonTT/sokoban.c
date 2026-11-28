@@ -207,8 +207,8 @@ static float text_width(const char *text, float size) {
 
 static void draw_text(const char *text, float x, float y, float size,
                       Color color) {
-  DrawTextEx(font_for(size), text, (Vector2){roundf(x), roundf(y)}, size,
-             0.0f, color);
+  DrawTextEx(font_for(size), text, (Vector2){roundf(x), roundf(y)}, size, 0.0f,
+             color);
 }
 
 static void draw_text_centered(const char *text, float cx, float y, float size,
@@ -278,16 +278,16 @@ static Board layout_board(const App *app) {
 
   Board board;
   board.tile = tile;
-  board.x = floorf(((float)GetScreenWidth() - tile * (float)game->width) /
-                       2.0f +
-                   app->pan.x);
+  board.x =
+      floorf(((float)GetScreenWidth() - tile * (float)game->width) / 2.0f +
+             app->pan.x);
   board.y = floorf((float)(HUD_TOP + BOARD_MARGIN) +
                    (avail_h - tile * (float)game->height) / 2.0f + app->pan.y);
   return board;
 }
 
-static bool cell_at(const App *app, const Board *board, Vector2 point,
-                    int *x, int *y) {
+static bool cell_at(const App *app, const Board *board, Vector2 point, int *x,
+                    int *y) {
   float fx = floorf((point.x - board->x) / board->tile);
   float fy = floorf((point.y - board->y) / board->tile);
   if (fx < 0.0f || fy < 0.0f || fx >= (float)app->game.width ||
@@ -373,8 +373,8 @@ static void draw_targets(const App *app, const Board *board, float time) {
 static void draw_selection_outline(const App *app, const Board *board,
                                    float time) {
   float pulse = 0.5f + 0.5f * sinf(time * 5.0f);
-  Rectangle r = cell_rect(board, cell_vec(app->sel_x, app->sel_y),
-                          -board->tile * 0.04f);
+  Rectangle r =
+      cell_rect(board, cell_vec(app->sel_x, app->sel_y), -board->tile * 0.04f);
   stroke_rounded(r, board->tile * 0.16f, fmaxf(2.5f, board->tile * 0.06f),
                  ColorAlpha(COLOR_ACCENT, 0.65f + 0.35f * pulse));
 }
@@ -400,9 +400,8 @@ static void draw_hover(const App *app, const Board *board) {
 
 static void draw_board(const App *app, const Board *board, float time) {
   const Game *game = &app->game;
-  float k = app->anim.active
-                ? ease_out(app->anim.t / app->anim.duration)
-                : 1.0f;
+  float k =
+      app->anim.active ? ease_out(app->anim.t / app->anim.duration) : 1.0f;
 
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
@@ -541,8 +540,8 @@ typedef struct {
 static float hint_row_width(const Hint *hints, int count) {
   float w = 0.0f;
   for (int i = 0; i < count; i++) {
-    w += key_width(hints[i].key) + 8.0f + text_width(hints[i].action,
-                                                     TEXT_SMALL);
+    w += key_width(hints[i].key) + 8.0f +
+         text_width(hints[i].action, TEXT_SMALL);
     if (i + 1 < count) {
       w += 22.0f;
     }
@@ -676,10 +675,8 @@ static void draw_help(void) {
       {{"R", NULL}, "Restart level"},
   };
   static const HelpRow VIEW[] = {
-      {{"Wheel", NULL}, "Zoom"},
-      {{"Right drag", NULL}, "Pan"},
-      {{"0", NULL}, "Reset view"},
-      {{"I", NULL}, "Instant moves"},
+      {{"Wheel", NULL}, "Zoom"},     {{"Right drag", NULL}, "Pan"},
+      {{"0", NULL}, "Reset view"},   {{"I", NULL}, "Instant moves"},
       {{"F11", NULL}, "Fullscreen"},
   };
   static const HelpSection LEFT[] = {
@@ -742,10 +739,10 @@ static void draw_complete(const App *app) {
     Rectangle r = {cards_x + (float)i * (card_w + 12.0f), panel.y + 122.0f,
                    card_w, 68.0f};
     fill_rounded(r, 12.0f, ColorAlpha(BLACK, 0.22f));
-    draw_text_centered(labels[i], r.x + card_w / 2.0f, r.y + 10.0f,
-                       TEXT_SMALL, COLOR_MUTED);
-    draw_text_centered(values[i], r.x + card_w / 2.0f, r.y + 30.0f,
-                       TEXT_VALUE, COLOR_TEXT);
+    draw_text_centered(labels[i], r.x + card_w / 2.0f, r.y + 10.0f, TEXT_SMALL,
+                       COLOR_MUTED);
+    draw_text_centered(values[i], r.x + card_w / 2.0f, r.y + 30.0f, TEXT_VALUE,
+                       COLOR_TEXT);
   }
 
   Hint hints[3] = {{"Enter", app->all_done ? "Play again" : "Next level"},
@@ -776,8 +773,7 @@ static bool queue_running(const App *app) {
 }
 
 static bool level_complete(const App *app) {
-  return game_is_solved(&app->game) && !app->anim.active &&
-         !queue_running(app);
+  return game_is_solved(&app->game) && !app->anim.active && !queue_running(app);
 }
 
 static void load_level(App *app, int level) {
@@ -880,8 +876,8 @@ static void run_queue(App *app) {
 
 static void run_solver(App *app) {
   app->solve_pending = false;
-  int len = solver_solve(&app->game, app->queue, QUEUE_MAX,
-                         SOLVER_DEFAULT_NODES);
+  int len =
+      solver_solve(&app->game, app->queue, QUEUE_MAX, SOLVER_DEFAULT_NODES);
   if (len <= 0) {
     set_message(app, "No solution found from this position");
     return;
@@ -955,8 +951,8 @@ static void import_text(App *app, const char *text) {
     return;
   }
   load_level(app, first);
-  set_message(app, TextFormat("Imported %d level%s", added,
-                              added == 1 ? "" : "s"));
+  set_message(app,
+              TextFormat("Imported %d level%s", added, added == 1 ? "" : "s"));
 }
 
 static void export_level(App *app) {
@@ -990,8 +986,7 @@ static void update_view(App *app) {
   float wheel = GetMouseWheelMove();
   if (wheel > 0.0f || key_hit(KEY_EQUAL) || key_hit(KEY_KP_ADD)) {
     set_zoom(app, app->zoom * ZOOM_STEP);
-  } else if (wheel < 0.0f || key_hit(KEY_MINUS) ||
-             key_hit(KEY_KP_SUBTRACT)) {
+  } else if (wheel < 0.0f || key_hit(KEY_MINUS) || key_hit(KEY_KP_SUBTRACT)) {
     set_zoom(app, app->zoom / ZOOM_STEP);
   }
   if (IsKeyPressed(KEY_ZERO)) {

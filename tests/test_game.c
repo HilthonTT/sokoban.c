@@ -155,8 +155,8 @@ static void test_redo(void) {
 
 static void test_walk_path(void) {
   Direction path[64];
-  EXPECT(game_load(&game, "#######\n#@ #  #\n#  $ .#\n#     #\n#######\n",
-                   NULL));
+  EXPECT(
+      game_load(&game, "#######\n#@ #  #\n#  $ .#\n#     #\n#######\n", NULL));
   int len = game_walk_path(&game, 4, 1, path, 64);
   EXPECT_EQ(len, 7);
   for (int i = 0; i < len; i++) {
@@ -173,8 +173,8 @@ static void test_walk_path(void) {
 static void test_push_targets_and_path(void) {
   static GameMask targets;
   Direction path[256];
-  EXPECT(game_load(&game, "#######\n#@    #\n# $   #\n#    .#\n#######\n",
-                   NULL));
+  EXPECT(
+      game_load(&game, "#######\n#@    #\n# $   #\n#    .#\n#######\n", NULL));
   EXPECT(!game_push_targets(&game, 1, 1, targets));
   EXPECT(game_push_targets(&game, 2, 2, targets));
   EXPECT(targets[3][5]);

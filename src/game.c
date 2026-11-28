@@ -385,8 +385,7 @@ static int push_search(const Game *game, int bx, int by, int target,
       int tx = x + DX[d];
       int ty = y + DY[d];
       int behind = box - cell_step((Direction)d);
-      if (from[behind] == FROM_NONE || is_wall(game, tx, ty) ||
-          boxes[ty][tx]) {
+      if (from[behind] == FROM_NONE || is_wall(game, tx, ty) || boxes[ty][tx]) {
         continue;
       }
       int node = cell_index(tx, ty) * 4 + d;
@@ -451,8 +450,8 @@ int game_push_path(const Game *game, int bx, int by, int x, int y,
   int len = 0;
   for (int i = count - 1; i >= 0; i--) {
     Direction dir = pushes[i];
-    int walk = game_walk_path(&sim, bx - DX[dir], by - DY[dir], out + len,
-                              max - len);
+    int walk =
+        game_walk_path(&sim, bx - DX[dir], by - DY[dir], out + len, max - len);
     if (walk < 0 || len + walk >= max) {
       return -1;
     }

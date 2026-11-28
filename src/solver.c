@@ -199,7 +199,8 @@ static int heap_pop(Solver *s) {
     if (child >= s->heap_len) {
       break;
     }
-    if (child + 1 < s->heap_len && s->heap_key[child + 1] < s->heap_key[child]) {
+    if (child + 1 < s->heap_len &&
+        s->heap_key[child + 1] < s->heap_key[child]) {
       child++;
     }
     if (key <= s->heap_key[child]) {
@@ -385,8 +386,8 @@ static int expand_moves(const Solver *s, const Game *game, int node,
     int d = s->push_dir[chain[k]];
     int bx = box % W;
     int by = box / W;
-    int walk = game_walk_path(&sim, bx - DX[d], by - DY[d], out + len,
-                              max - len);
+    int walk =
+        game_walk_path(&sim, bx - DX[d], by - DY[d], out + len, max - len);
     if (walk < 0 || len + walk >= max) {
       len = -1;
       break;
