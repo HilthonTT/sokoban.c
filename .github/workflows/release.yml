@@ -1,0 +1,85 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build / ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+          - os: macos-latest
+            name: macos-arm64
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install raylib build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libgl1-mesa-dev
+      - name: Build and test
+        run: |
+          make BUILD=release WERROR=1
+          make BUILD=release WERROR=1 test
+      - name: Package
+        run: |
+          dir="sokobani-${GITHUB_REF_NAME}-${{ matrix.name }}"
+          mkdir -p "dist/$dir"
+          cp build/release/sokobani README.md LICENSE "dist/$dir/"
+          cp -r levels "dist/$dir/"
+          tar -C dist -czf "dist/$dir.tar.gz" "$dir"
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "Prebuilt binaries for Linux (x86_64) and macOS (Apple Silicon),"
+            echo "built by GitHub Actions from tag \`${GITHUB_REF_NAME}\`."
+            echo "To build from source instead, see the README."
+            echo
+            echo "The binaries are unsigned; macOS Gatekeeper will warn on first launch."
+            echo "Verify a download with \`sha256sum -c SHA256SUMS\` or"
+            echo "\`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`."
+            echo
+            echo '### SHA-256'
+            echo '```'
+            cat dist/SHA256SUMS
+            echo '```'
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --title "Sokobani $GITHUB_REF_NAME" \
+            --notes-file notes.md --generate-notes
