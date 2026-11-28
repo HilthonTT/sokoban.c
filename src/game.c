@@ -158,9 +158,10 @@ static void history_push(Game *game, Direction dir, bool pushed) {
   int index = (game->history_start + game->history_len) % GAME_MAX_HISTORY;
   game->history[index] = entry;
   game->history_len++;
+  game->redo_len = 0;
 }
 
-MoveResult game_move(Game *game, Direction dir) {
+static MoveResult step(Game *game, Direction dir) {
   int nx = game->player_x + DX[dir];
   int ny = game->player_y + DY[dir];
 
@@ -184,8 +185,15 @@ MoveResult game_move(Game *game, Direction dir) {
   game->player_x = nx;
   game->player_y = ny;
   game->moves++;
-  history_push(game, dir, pushed);
   return pushed ? MOVE_PUSH : MOVE_STEP;
+}
+
+MoveResult game_move(Game *game, Direction dir) {
+  MoveResult result = step(game, dir);
+  if (result != MOVE_BLOCKED) {
+    history_push(game, dir, result == MOVE_PUSH);
+  }
+  return result;
 }
 
 bool game_undo(Game *game) {
@@ -193,6 +201,7 @@ bool game_undo(Game *game) {
     return false;
   }
   game->history_len--;
+  game->redo_len++;
   int index = (game->history_start + game->history_len) % GAME_MAX_HISTORY;
   unsigned char entry = game->history[index];
   int dir = entry & HISTORY_DIR_MASK;
@@ -207,6 +216,21 @@ bool game_undo(Game *game) {
   game->player_x = x - DX[dir];
   game->player_y = y - DY[dir];
   game->moves--;
+  return true;
+}
+
+bool game_redo(Game *game) {
+  if (game->redo_len == 0) {
+    return false;
+  }
+  int index = (game->history_start + game->history_len) % GAME_MAX_HISTORY;
+  Direction dir = (Direction)(game->history[index] & HISTORY_DIR_MASK);
+  if (step(game, dir) == MOVE_BLOCKED) {
+    game->redo_len = 0;
+    return false;
+  }
+  game->history_len++;
+  game->redo_len--;
   return true;
 }
 
@@ -247,4 +271,222 @@ Cell game_cell(const Game *game, int x, int y) {
   default:
     return CELL_VOID;
   }
+}
+
+enum {
+  CELLS = GAME_MAX_WIDTH * GAME_MAX_HEIGHT,
+  FROM_NONE = -1,
+  FROM_START = 4,
+  NODES = CELLS * 4,
+  NODE_UNSEEN = -2,
+  NODE_START = -1,
+};
+
+static int cell_index(int x, int y) {
+  return y * GAME_MAX_WIDTH + x;
+}
+
+static int cell_step(Direction dir) {
+  return DY[dir] * GAME_MAX_WIDTH + DX[dir];
+}
+
+/* Breadth-first search for the player from (sx, sy). from[i] is the direction
+   used to enter cell i, FROM_START for the start and FROM_NONE if
+   unreachable. */
+static void reach(const Game *game, const bool *boxes, int sx, int sy,
+                  signed char from[CELLS]) {
+  int queue[CELLS];
+  int head = 0;
+  int tail = 0;
+
+  memset(from, FROM_NONE, CELLS);
+  from[cell_index(sx, sy)] = FROM_START;
+  queue[tail++] = cell_index(sx, sy);
+  while (head < tail) {
+    int pos = queue[head++];
+    int x = pos % GAME_MAX_WIDTH;
+    int y = pos / GAME_MAX_WIDTH;
+    for (int d = 0; d < 4; d++) {
+      int nx = x + DX[d];
+      int ny = y + DY[d];
+      if (is_wall(game, nx, ny) || boxes[cell_index(nx, ny)]) {
+        continue;
+      }
+      int next = cell_index(nx, ny);
+      if (from[next] != FROM_NONE) {
+        continue;
+      }
+      from[next] = (signed char)d;
+      queue[tail++] = next;
+    }
+  }
+}
+
+static int trace(const signed char from[CELLS], int target, Direction *out,
+                 int max) {
+  if (from[target] == FROM_NONE) {
+    return -1;
+  }
+  int count = 0;
+  for (int i = target; from[i] != FROM_START;
+       i -= cell_step((Direction)from[i])) {
+    count++;
+  }
+  if (count > max) {
+    return -1;
+  }
+  int k = count;
+  for (int i = target; from[i] != FROM_START;
+       i -= cell_step((Direction)from[i])) {
+    out[--k] = (Direction)from[i];
+  }
+  return count;
+}
+
+int game_walk_path(const Game *game, int x, int y, Direction *out, int max) {
+  if (is_wall(game, x, y) || game->boxes[y][x]) {
+    return -1;
+  }
+  signed char from[CELLS];
+  reach(game, &game->boxes[0][0], game->player_x, game->player_y, from);
+  return trace(from, cell_index(x, y), out, max);
+}
+
+/* Breadth-first search over box positions. Node (cell * 4 + dir) means the
+   box was just pushed in dir onto cell, so the player stands behind it.
+   parent[] holds the previous node, NODE_START or NODE_UNSEEN. Returns the
+   first node that reaches the target cell, or -1. */
+static int push_search(const Game *game, int bx, int by, int target,
+                       int parent[NODES], GameMask targets) {
+  static GameMask boxes;
+  int queue[NODES];
+  int head = 0;
+  int tail = 0;
+  int current = NODE_START;
+  int box = cell_index(bx, by);
+  int px = game->player_x;
+  int py = game->player_y;
+
+  memcpy(boxes, game->boxes, sizeof boxes);
+  boxes[by][bx] = false;
+  for (int i = 0; i < NODES; i++) {
+    parent[i] = NODE_UNSEEN;
+  }
+
+  for (;;) {
+    int x = box % GAME_MAX_WIDTH;
+    int y = box / GAME_MAX_WIDTH;
+    signed char from[CELLS];
+    boxes[y][x] = true;
+    reach(game, &boxes[0][0], px, py, from);
+    boxes[y][x] = false;
+
+    for (int d = 0; d < 4; d++) {
+      int tx = x + DX[d];
+      int ty = y + DY[d];
+      int behind = box - cell_step((Direction)d);
+      if (from[behind] == FROM_NONE || is_wall(game, tx, ty) ||
+          boxes[ty][tx]) {
+        continue;
+      }
+      int node = cell_index(tx, ty) * 4 + d;
+      if (parent[node] != NODE_UNSEEN) {
+        continue;
+      }
+      parent[node] = current;
+      queue[tail++] = node;
+      if (targets != NULL) {
+        targets[ty][tx] = true;
+      }
+      if (cell_index(tx, ty) == target) {
+        return node;
+      }
+    }
+
+    if (head == tail) {
+      return -1;
+    }
+    current = queue[head++];
+    box = current / 4;
+    int d = current % 4;
+    px = box % GAME_MAX_WIDTH - DX[d];
+    py = box / GAME_MAX_WIDTH - DY[d];
+  }
+}
+
+bool game_push_targets(const Game *game, int bx, int by, GameMask targets) {
+  static int parent[NODES];
+  memset(targets, 0, sizeof(GameMask));
+  if (!in_bounds(game, bx, by) || !game->boxes[by][bx]) {
+    return false;
+  }
+  push_search(game, bx, by, -1, parent, targets);
+  targets[by][bx] = false;
+  return true;
+}
+
+int game_push_path(const Game *game, int bx, int by, int x, int y,
+                   Direction *out, int max) {
+  static int parent[NODES];
+  static Game sim;
+  Direction pushes[NODES];
+  int count = 0;
+
+  if (!in_bounds(game, bx, by) || !game->boxes[by][bx] ||
+      !in_bounds(game, x, y)) {
+    return -1;
+  }
+  if (bx == x && by == y) {
+    return 0;
+  }
+  int node = push_search(game, bx, by, cell_index(x, y), parent, NULL);
+  if (node < 0) {
+    return -1;
+  }
+  for (int n = node; n != NODE_START; n = parent[n]) {
+    pushes[count++] = (Direction)(n % 4);
+  }
+
+  sim = *game;
+  int len = 0;
+  for (int i = count - 1; i >= 0; i--) {
+    Direction dir = pushes[i];
+    int walk = game_walk_path(&sim, bx - DX[dir], by - DY[dir], out + len,
+                              max - len);
+    if (walk < 0 || len + walk >= max) {
+      return -1;
+    }
+    for (int k = 0; k < walk; k++) {
+      step(&sim, out[len + k]);
+    }
+    len += walk;
+    step(&sim, dir);
+    out[len++] = dir;
+    bx += DX[dir];
+    by += DY[dir];
+  }
+  return len;
+}
+
+bool game_export(const Game *game, char *buf, size_t size) {
+  size_t len = 0;
+  for (int y = 0; y < game->height; y++) {
+    int end = game->width;
+    while (end > 0 && game_cell(game, end - 1, y) == CELL_VOID) {
+      end--;
+    }
+    for (int x = 0; x < end; x++) {
+      static const char SYMBOLS[] = " # .$*@+";
+      if (len + 1 >= size) {
+        return false;
+      }
+      buf[len++] = SYMBOLS[game_cell(game, x, y)];
+    }
+    if (len + 1 >= size) {
+      return false;
+    }
+    buf[len++] = '\n';
+  }
+  buf[len] = '\0';
+  return true;
 }

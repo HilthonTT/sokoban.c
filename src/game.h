@@ -2,6 +2,7 @@
 #define SOKOBANI_GAME_H
 
 #include <stdbool.h>
+#include <stddef.h>
 
 enum {
   GAME_MAX_WIDTH = 40,
@@ -37,7 +38,10 @@ typedef struct {
   unsigned char history[GAME_MAX_HISTORY];
   int history_start;
   int history_len;
+  int redo_len;
 } Game;
+
+typedef bool GameMask[GAME_MAX_HEIGHT][GAME_MAX_WIDTH];
 
 bool game_load(Game *game, const char *level, const char **err);
 
@@ -45,10 +49,30 @@ MoveResult game_move(Game *game, Direction dir);
 
 bool game_undo(Game *game);
 
+bool game_redo(Game *game);
+
 bool game_is_solved(const Game *game);
 
 int game_boxes_on_goal(const Game *game);
 
 Cell game_cell(const Game *game, int x, int y);
+
+/* Shortest walk to (x, y) without pushing anything. Writes the moves to out
+   and returns their count, or -1 if the cell is unreachable or the path is
+   longer than max. */
+int game_walk_path(const Game *game, int x, int y, Direction *out, int max);
+
+/* Marks every cell the box at (bx, by) can be pushed to, leaving the other
+   boxes where they are. Returns false if there is no box at (bx, by). */
+bool game_push_targets(const Game *game, int bx, int by, GameMask targets);
+
+/* Moves (walks and pushes) that bring the box at (bx, by) to (x, y) with the
+   fewest pushes. Same return convention as game_walk_path. */
+int game_push_path(const Game *game, int bx, int by, int x, int y,
+                   Direction *out, int max);
+
+/* Writes the current position as an XSB level. Returns false if size is too
+   small. */
+bool game_export(const Game *game, char *buf, size_t size);
 
 #endif
