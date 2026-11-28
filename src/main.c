@@ -13,33 +13,43 @@
 enum {
   WINDOW_WIDTH = 1024,
   WINDOW_HEIGHT = 768,
-  HUD_TOP = 64,
-  HUD_BOTTOM = 40,
-  FONT_BASE = 16,
+  MIN_WIDTH = 800,
+  MIN_HEIGHT = 600,
+  HUD_TOP = 88,
+  HUD_BOTTOM = 64,
   BOARD_MARGIN = 24,
   MAX_TILE = 80,
   MIN_TILE = 4,
   QUEUE_MAX = 8192,
   EXPORT_MAX = (GAME_MAX_WIDTH + 1) * GAME_MAX_HEIGHT + 1,
+  FONT_COUNT = 4,
 };
 
 static const float MOVE_DURATION = 0.09f;
 static const float AUTO_MOVE_DURATION = 0.06f;
-static const float HINT_DURATION = 6.0f;
 static const float MESSAGE_DURATION = 2.5f;
 static const float ZOOM_STEP = 1.15f;
 static const float ZOOM_MIN = 0.25f;
 static const float ZOOM_MAX = 4.0f;
 
-static const Color COLOR_BACKGROUND = {88, 100, 108, 255};
-static const Color COLOR_HUD = {34, 38, 48, 230};
-static const Color COLOR_TARGET = {242, 176, 64, 255};
-static const Color COLOR_SELECT = {255, 255, 255, 255};
-static const Color COLOR_TEXT = {226, 230, 238, 255};
-static const Color COLOR_TEXT_DIM = {150, 158, 176, 255};
-static const Color COLOR_SOLVED = {110, 214, 132, 255};
-static const Color COLOR_PANEL = {32, 35, 45, 255};
-static const Color COLOR_PANEL_EDGE = {56, 61, 78, 255};
+static const float TEXT_SMALL = 14.0f;
+static const float TEXT_BODY = 18.0f;
+static const float TEXT_VALUE = 26.0f;
+static const float TEXT_TITLE = 40.0f;
+
+static const Color COLOR_BG_TOP = {84, 104, 116, 255};
+static const Color COLOR_BG_BOTTOM = {50, 62, 74, 255};
+static const Color COLOR_CARD = {28, 34, 44, 215};
+static const Color COLOR_PANEL = {36, 42, 54, 255};
+static const Color COLOR_PANEL_EDGE = {66, 75, 94, 255};
+static const Color COLOR_TEXT = {240, 243, 248, 255};
+static const Color COLOR_MUTED = {150, 162, 180, 255};
+static const Color COLOR_ACCENT = {246, 170, 60, 255};
+static const Color COLOR_SUCCESS = {98, 206, 120, 255};
+static const Color COLOR_KEY_FACE = {236, 239, 244, 255};
+static const Color COLOR_KEY_EDGE = {160, 168, 182, 255};
+static const Color COLOR_KEY_TEXT = {44, 50, 62, 255};
+static const Color COLOR_SHADOW = {0, 0, 0, 70};
 
 /* Regions of assets/sprites/sokoban_spritesheet.png (Kenney Sokoban pack). */
 static const Rectangle SPRITE_FLOOR = {192, 528, 64, 64};
@@ -47,7 +57,7 @@ static const Rectangle SPRITE_GOAL_FLOOR = {320, 320, 64, 64};
 static const Rectangle SPRITE_GOAL_MARK = {0, 576, 20, 20};
 static const Rectangle SPRITE_WALL = {384, 320, 64, 64};
 static const Rectangle SPRITE_BOX = {384, 192, 64, 64};
-static const Rectangle SPRITE_BOX_DONE = {320, 128, 64, 64};
+static const Rectangle SPRITE_BOX_DONE = {384, 0, 64, 64};
 
 /* Idle frame followed by two walking frames, indexed by Direction. */
 static const Rectangle SPRITE_PLAYER[4][3] = {
@@ -56,6 +66,10 @@ static const Rectangle SPRITE_PLAYER[4][3] = {
     {{543, 440, 45, 50}, {543, 490, 45, 50}, {538, 548, 45, 50}},
     {{512, 108, 45, 50}, {493, 548, 45, 50}, {448, 548, 45, 50}},
 };
+
+/* UTF-8 for the arrow keys and the check mark. */
+#define ARROWS "\xE2\x86\x90 \xE2\x86\x91 \xE2\x86\x93 \xE2\x86\x92"
+#define CHECK "\xE2\x9C\x93"
 
 typedef struct {
   float tile;
@@ -102,7 +116,8 @@ typedef struct {
   float message_time;
 } App;
 
-static Font ui_font;
+static const int FONT_PX[FONT_COUNT] = {18, 28, 40, 56};
+static Font fonts[FONT_COUNT];
 static Texture2D sprites;
 
 static float ease_out(float t) {
@@ -128,6 +143,10 @@ static Vector2 cell_center(const Board *board, Vector2 cell) {
                    board->y + (cell.y + 0.5f) * board->tile};
 }
 
+static Rectangle offset_rect(Rectangle r, float dx, float dy) {
+  return (Rectangle){r.x + dx, r.y + dy, r.width, r.height};
+}
+
 static bool ctrl_down(void) {
   return IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
 }
@@ -144,6 +163,108 @@ static void set_message(App *app, const char *text) {
   snprintf(app->message, sizeof app->message, "%s", text);
   app->message_time = MESSAGE_DURATION;
 }
+
+/* ---- Text and widgets --------------------------------------------------- */
+
+static void load_fonts(void) {
+  int codepoints[95 + 5];
+  int count = 0;
+  for (int c = 32; c < 127; c++) {
+    codepoints[count++] = c;
+  }
+  codepoints[count++] = 0x2190;
+  codepoints[count++] = 0x2191;
+  codepoints[count++] = 0x2192;
+  codepoints[count++] = 0x2193;
+  codepoints[count++] = 0x2713;
+  for (int i = 0; i < FONT_COUNT; i++) {
+    fonts[i] = LoadFontFromMemory(".ttf", FONT_DATA, (int)sizeof FONT_DATA,
+                                  FONT_PX[i], codepoints, count);
+    SetTextureFilter(fonts[i].texture, TEXTURE_FILTER_BILINEAR);
+  }
+}
+
+static void unload_fonts(void) {
+  for (int i = 0; i < FONT_COUNT; i++) {
+    UnloadFont(fonts[i]);
+  }
+}
+
+/* The smallest loaded font at least as large as size, so text is only ever
+   scaled down. */
+static Font font_for(float size) {
+  for (int i = 0; i < FONT_COUNT; i++) {
+    if ((float)FONT_PX[i] >= size) {
+      return fonts[i];
+    }
+  }
+  return fonts[FONT_COUNT - 1];
+}
+
+static float text_width(const char *text, float size) {
+  return MeasureTextEx(font_for(size), text, size, 0.0f).x;
+}
+
+static void draw_text(const char *text, float x, float y, float size,
+                      Color color) {
+  DrawTextEx(font_for(size), text, (Vector2){roundf(x), roundf(y)}, size,
+             0.0f, color);
+}
+
+static void draw_text_centered(const char *text, float cx, float y, float size,
+                               Color color) {
+  draw_text(text, cx - text_width(text, size) / 2.0f, y, size, color);
+}
+
+/* DrawRectangleRounded takes a roundness relative to the shorter side; this
+   takes a corner radius in pixels instead. */
+static void fill_rounded(Rectangle r, float radius, Color color) {
+  float side = fminf(r.width, r.height);
+  float roundness = side > 0.0f ? fminf(1.0f, 2.0f * radius / side) : 0.0f;
+  DrawRectangleRounded(r, roundness, 8, color);
+}
+
+static void stroke_rounded(Rectangle r, float radius, float thick,
+                           Color color) {
+  float side = fminf(r.width, r.height);
+  float roundness = side > 0.0f ? fminf(1.0f, 2.0f * radius / side) : 0.0f;
+  DrawRectangleRoundedLinesEx(r, roundness, 8, thick, color);
+}
+
+static void draw_card(Rectangle r, Color color) {
+  fill_rounded(offset_rect(r, 0.0f, 3.0f), 12.0f, COLOR_SHADOW);
+  fill_rounded(r, 12.0f, color);
+}
+
+static float key_width(const char *label) {
+  float h = TEXT_SMALL + 12.0f;
+  return fmaxf(h, text_width(label, TEXT_SMALL) + 16.0f);
+}
+
+/* A keyboard key cap. Returns its width. */
+static float draw_key(const char *label, float x, float y, float alpha) {
+  float h = TEXT_SMALL + 12.0f;
+  float w = key_width(label);
+  Rectangle face = {x, y, w, h};
+  fill_rounded(offset_rect(face, 0.0f, 3.0f), 6.0f,
+               ColorAlpha(COLOR_KEY_EDGE, alpha));
+  fill_rounded(face, 6.0f, ColorAlpha(COLOR_KEY_FACE, alpha));
+  draw_text_centered(label, x + w / 2.0f, y + 6.0f, TEXT_SMALL,
+                     ColorAlpha(COLOR_KEY_TEXT, alpha));
+  return w;
+}
+
+/* A rounded label such as "SOLVED". Returns its width. */
+static float draw_chip(const char *label, float x, float y, Color color) {
+  float w = text_width(label, TEXT_SMALL) + 20.0f;
+  Rectangle r = {x, y, w, TEXT_SMALL + 12.0f};
+  fill_rounded(r, r.height / 2.0f, ColorAlpha(color, 0.18f));
+  stroke_rounded(r, r.height / 2.0f, 1.5f, ColorAlpha(color, 0.8f));
+  draw_text(label, x + 10.0f, y + 6.0f, TEXT_SMALL, color);
+  return w;
+}
+
+/* ---- Board -------------------------------------------------------------- */
 
 static Board layout_board(const App *app) {
   const Game *game = &app->game;
@@ -188,6 +309,15 @@ static void draw_sprite(Rectangle src, Rectangle dest) {
   DrawTexturePro(sprites, src, dest, (Vector2){0.0f, 0.0f}, 0.0f, WHITE);
 }
 
+static bool is_box_cell(Cell cell) {
+  return cell == CELL_BOX || cell == CELL_BOX_ON_GOAL;
+}
+
+static bool is_goal_cell(Cell cell) {
+  return cell == CELL_GOAL || cell == CELL_BOX_ON_GOAL ||
+         cell == CELL_PLAYER_ON_GOAL;
+}
+
 static void draw_goal(const Board *board, int x, int y, float time) {
   draw_sprite(SPRITE_GOAL_FLOOR, cell_rect(board, cell_vec(x, y), 0.0f));
   float pulse = 0.5f + 0.5f * sinf(time * 3.0f + (float)(x + y));
@@ -195,6 +325,13 @@ static void draw_goal(const Board *board, int x, int y, float time) {
   Vector2 c = cell_center(board, cell_vec(x, y));
   draw_sprite(SPRITE_GOAL_MARK,
               (Rectangle){c.x - size / 2.0f, c.y - size / 2.0f, size, size});
+}
+
+/* Soft shadow cast down and to the right by a raised tile. */
+static void draw_tile_shadow(const Board *board, Vector2 cell, float inset) {
+  Rectangle r = cell_rect(board, cell, inset);
+  r = offset_rect(r, board->tile * 0.05f, board->tile * 0.09f);
+  fill_rounded(r, board->tile * 0.12f, COLOR_SHADOW);
 }
 
 static void draw_player(const App *app, const Board *board, Vector2 cell,
@@ -208,49 +345,57 @@ static void draw_player(const App *app, const Board *board, Vector2 cell,
   float w = src.width * scale;
   float h = src.height * scale;
   Vector2 c = cell_center(board, cell);
-  c.y -= bob * board->tile * 0.04f;
+  DrawEllipse((int)c.x, (int)(c.y + h * 0.42f), w * 0.36f, h * 0.1f,
+              COLOR_SHADOW);
+  c.y -= bob * board->tile * 0.05f;
   draw_sprite(src, (Rectangle){c.x - w / 2.0f, c.y - h / 2.0f, w, h});
 }
 
-static bool is_box_cell(Cell cell) {
-  return cell == CELL_BOX || cell == CELL_BOX_ON_GOAL;
-}
-
-static void draw_selection(const App *app, const Board *board, float time) {
+static void draw_targets(const App *app, const Board *board, float time) {
   const Game *game = &app->game;
-  if (!app->selected) {
-    return;
-  }
   float pulse = 0.5f + 0.5f * sinf(time * 5.0f);
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
       if (!app->targets[y][x]) {
         continue;
       }
-      Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.08f);
-      DrawRectangleRounded(r, 0.25f, 6,
-                           ColorAlpha(COLOR_TARGET, 0.22f + 0.1f * pulse));
+      Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.1f);
+      float radius = board->tile * 0.14f;
+      fill_rounded(r, radius, ColorAlpha(COLOR_ACCENT, 0.2f + 0.12f * pulse));
+      stroke_rounded(r, radius, fmaxf(1.5f, board->tile * 0.035f),
+                     ColorAlpha(COLOR_ACCENT, 0.85f));
+      Vector2 c = cell_center(board, cell_vec(x, y));
+      DrawCircleV(c, board->tile * 0.07f, ColorAlpha(COLOR_ACCENT, 0.9f));
     }
   }
-  Rectangle r =
-      cell_rect(board, cell_vec(app->sel_x, app->sel_y), -board->tile * 0.04f);
-  DrawRectangleRoundedLinesEx(r, 0.2f, 6, fmaxf(2.0f, board->tile * 0.05f),
-                              ColorAlpha(COLOR_SELECT, 0.6f + 0.4f * pulse));
+}
+
+static void draw_selection_outline(const App *app, const Board *board,
+                                   float time) {
+  float pulse = 0.5f + 0.5f * sinf(time * 5.0f);
+  Rectangle r = cell_rect(board, cell_vec(app->sel_x, app->sel_y),
+                          -board->tile * 0.04f);
+  stroke_rounded(r, board->tile * 0.16f, fmaxf(2.5f, board->tile * 0.06f),
+                 ColorAlpha(COLOR_ACCENT, 0.65f + 0.35f * pulse));
+}
+
+static bool hover_cell(const App *app, const Board *board, int *x, int *y) {
+  if (!cell_at(app, board, GetMousePosition(), x, y)) {
+    return false;
+  }
+  Cell cell = game_cell(&app->game, *x, *y);
+  return cell != CELL_VOID && cell != CELL_WALL;
 }
 
 static void draw_hover(const App *app, const Board *board) {
   int x = 0;
   int y = 0;
-  if (!cell_at(app, board, GetMousePosition(), &x, &y)) {
+  if (!hover_cell(app, board, &x, &y)) {
     return;
   }
-  Cell cell = game_cell(&app->game, x, y);
-  if (cell == CELL_VOID || cell == CELL_WALL) {
-    return;
-  }
-  Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.04f);
-  DrawRectangleRoundedLinesEx(r, 0.2f, 6, fmaxf(1.0f, board->tile * 0.03f),
-                              ColorAlpha(WHITE, 0.35f));
+  Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.05f);
+  stroke_rounded(r, board->tile * 0.14f, fmaxf(1.5f, board->tile * 0.03f),
+                 ColorAlpha(WHITE, 0.45f));
 }
 
 static void draw_board(const App *app, const Board *board, float time) {
@@ -262,21 +407,33 @@ static void draw_board(const App *app, const Board *board, float time) {
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
       Cell cell = game_cell(game, x, y);
-      Rectangle r = cell_rect(board, cell_vec(x, y), 0.0f);
-      if (cell == CELL_VOID) {
+      if (cell == CELL_VOID || cell == CELL_WALL) {
         continue;
       }
-      if (cell == CELL_GOAL || cell == CELL_BOX_ON_GOAL ||
-          cell == CELL_PLAYER_ON_GOAL) {
+      if (is_goal_cell(cell)) {
         draw_goal(board, x, y, time);
-      } else if (cell != CELL_WALL) {
-        draw_sprite(SPRITE_FLOOR, r);
+      } else {
+        draw_sprite(SPRITE_FLOOR, cell_rect(board, cell_vec(x, y), 0.0f));
       }
     }
   }
 
-  draw_selection(app, board, time);
+  if (app->selected) {
+    draw_targets(app, board, time);
+  }
   draw_hover(app, board);
+
+  /* Shadows first so no shadow is drawn over a neighbouring wall or box. */
+  for (int y = 0; y < game->height; y++) {
+    for (int x = 0; x < game->width; x++) {
+      Cell cell = game_cell(game, x, y);
+      if (cell == CELL_WALL) {
+        draw_tile_shadow(board, cell_vec(x, y), 0.0f);
+      } else if (is_box_cell(cell)) {
+        draw_tile_shadow(board, cell_vec(x, y), board->tile * 0.04f);
+      }
+    }
+  }
 
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
@@ -299,6 +456,10 @@ static void draw_board(const App *app, const Board *board, float time) {
     }
   }
 
+  if (app->selected) {
+    draw_selection_outline(app, board, time);
+  }
+
   Vector2 player = cell_vec(game->player_x, game->player_y);
   float bob = 0.0f;
   if (app->anim.active) {
@@ -308,68 +469,115 @@ static void draw_board(const App *app, const Board *board, float time) {
   draw_player(app, board, player, bob);
 }
 
-static float text_width(const char *text, int scale) {
-  return MeasureTextEx(ui_font, text, (float)(FONT_BASE * scale), (float)scale)
-      .x;
+/* ---- HUD and panels ----------------------------------------------------- */
+
+static void draw_background(void) {
+  DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(),
+                         COLOR_BG_TOP, COLOR_BG_BOTTOM);
 }
 
-static void draw_text(const char *text, float x, float y, int scale,
-                      Color color) {
-  DrawTextEx(ui_font, text, (Vector2){floorf(x), floorf(y)},
-             (float)(FONT_BASE * scale), (float)scale, color);
+/* A card with a small caption above a large value. Returns its width. */
+static float stat_card_width(const char *label, const char *value) {
+  return fmaxf(text_width(label, TEXT_SMALL), text_width(value, TEXT_VALUE)) +
+         32.0f;
 }
 
-static void draw_text_centered(const char *text, float y, int scale,
-                               Color color) {
-  draw_text(text, ((float)GetScreenWidth() - text_width(text, scale)) / 2.0f, y,
-            scale, color);
+static void draw_stat_card(float x, float y, const char *label,
+                           const char *value, Color value_color) {
+  float w = stat_card_width(label, value);
+  draw_card((Rectangle){x, y, w, 56.0f}, COLOR_CARD);
+  draw_text(label, x + 16.0f, y + 7.0f, TEXT_SMALL, COLOR_MUTED);
+  draw_text(value, x + 16.0f, y + 23.0f, TEXT_VALUE, value_color);
 }
 
 static void draw_hud(const App *app) {
   const Game *game = &app->game;
-  char level[32];
-  char total[16];
-  char stats[64];
-  snprintf(level, sizeof level, "Level %d", app->level + 1);
-  snprintf(total, sizeof total, "/ %d", levels_count());
-  snprintf(stats, sizeof stats, "%d moves   %d pushes", game->moves,
-           game->pushes);
+  const float top = 16.0f;
+  const float gap = 10.0f;
+  char value[32];
 
-  float screen_w = (float)GetScreenWidth();
-  DrawRectangle(0, 0, GetScreenWidth(), HUD_TOP, COLOR_HUD);
+  float x = (float)BOARD_MARGIN;
+  snprintf(value, sizeof value, "%d / %d", app->level + 1, levels_count());
+  draw_stat_card(x, top, "LEVEL", value, COLOR_TEXT);
+  x += stat_card_width("LEVEL", value) + gap + 4.0f;
 
-  float y = (float)(HUD_TOP - FONT_BASE * 2) / 2.0f;
-  float left = (float)BOARD_MARGIN;
-  float right = screen_w - (float)BOARD_MARGIN;
-  float x = left;
-  draw_text(level, x, y, 2, COLOR_TEXT);
-  x += text_width(level, 2) + 10.0f;
-  draw_text(total, x, y, 2, COLOR_TEXT_DIM);
-  x += text_width(total, 2) + 16.0f;
+  float chip_y = top + 15.0f;
   if (app->solved[app->level]) {
-    draw_text("solved", x, y + 8.0f, 1, COLOR_SOLVED);
-    x += text_width("solved", 1) + 12.0f;
+    x += draw_chip(CHECK " SOLVED", x, chip_y, COLOR_SUCCESS) + 8.0f;
+  }
+  if (app->solve_pending) {
+    x += draw_chip("SOLVING...", x, chip_y, COLOR_ACCENT) + 8.0f;
+  } else if (app->auto_solving) {
+    x += draw_chip("AUTO-PLAY", x, chip_y, COLOR_ACCENT) + 8.0f;
   }
   if (app->instant) {
-    draw_text("instant", x, y + 8.0f, 1, COLOR_TEXT_DIM);
-    x += text_width("instant", 1) + 12.0f;
+    draw_chip("INSTANT", x, chip_y, COLOR_MUTED);
   }
 
-  int stats_scale = right - text_width(stats, 2) > x + 16.0f ? 2 : 1;
-  float stats_y = stats_scale == 2 ? y : y + 8.0f;
-  draw_text(stats, right - text_width(stats, stats_scale), stats_y,
-            stats_scale, COLOR_TEXT_DIM);
+  char moves[16];
+  char pushes[16];
+  char goals[16];
+  snprintf(moves, sizeof moves, "%d", game->moves);
+  snprintf(pushes, sizeof pushes, "%d", game->pushes);
+  snprintf(goals, sizeof goals, "%d / %d", game_boxes_on_goal(game),
+           game->box_count);
+  bool complete = game_is_solved(game);
 
-  float bottom = (float)(GetScreenHeight() - HUD_BOTTOM) + 8.0f;
+  float right = (float)(GetScreenWidth() - BOARD_MARGIN);
+  right -= stat_card_width("PUSHES", pushes);
+  draw_stat_card(right, top, "PUSHES", pushes, COLOR_TEXT);
+  right -= gap + stat_card_width("MOVES", moves);
+  draw_stat_card(right, top, "MOVES", moves, COLOR_TEXT);
+  right -= gap + stat_card_width("BOXES", goals);
+  draw_stat_card(right, top, "BOXES", goals,
+                 complete ? COLOR_SUCCESS : COLOR_TEXT);
+}
+
+typedef struct {
+  const char *key;
+  const char *action;
+} Hint;
+
+static float hint_row_width(const Hint *hints, int count) {
+  float w = 0.0f;
+  for (int i = 0; i < count; i++) {
+    w += key_width(hints[i].key) + 8.0f + text_width(hints[i].action,
+                                                     TEXT_SMALL);
+    if (i + 1 < count) {
+      w += 22.0f;
+    }
+  }
+  return w;
+}
+
+static void draw_hint_row(const Hint *hints, int count, float cx, float y,
+                          float alpha) {
+  float x = cx - hint_row_width(hints, count) / 2.0f;
+  for (int i = 0; i < count; i++) {
+    x += draw_key(hints[i].key, x, y, alpha) + 8.0f;
+    draw_text(hints[i].action, x, y + 6.0f, TEXT_SMALL,
+              ColorAlpha(COLOR_TEXT, 0.9f * alpha));
+    x += text_width(hints[i].action, TEXT_SMALL) + 22.0f;
+  }
+}
+
+static void draw_footer(const App *app) {
+  static const Hint HINTS[] = {
+      {"?", "Controls"}, {"Z", "Undo"}, {"R", "Restart"}, {"Tab", "Solve"}};
+  float cx = (float)GetScreenWidth() / 2.0f;
+  float bottom = (float)GetScreenHeight();
+  draw_hint_row(HINTS, (int)(sizeof HINTS / sizeof HINTS[0]), cx,
+                bottom - 42.0f, 0.85f);
+
   if (app->message_time > 0.0f) {
-    float alpha = fminf(1.0f, app->message_time / 0.5f);
-    draw_text_centered(app->message, bottom, 1, ColorAlpha(COLOR_TEXT, alpha));
-    return;
-  }
-  float t = (float)GetTime();
-  if (t < HINT_DURATION && !app->show_help) {
-    float alpha = fminf(1.0f, (HINT_DURATION - t) / 1.5f);
-    draw_text_centered("Press ? for controls", bottom, 1,
+    float alpha = fminf(1.0f, app->message_time / 0.4f);
+    float w = text_width(app->message, TEXT_BODY) + 40.0f;
+    Rectangle r = {cx - w / 2.0f, bottom - (float)HUD_BOTTOM - 46.0f, w,
+                   TEXT_BODY + 18.0f};
+    fill_rounded(offset_rect(r, 0.0f, 3.0f), r.height / 2.0f,
+                 ColorAlpha(COLOR_SHADOW, alpha));
+    fill_rounded(r, r.height / 2.0f, ColorAlpha(COLOR_PANEL, 0.95f * alpha));
+    draw_text_centered(app->message, cx, r.y + 9.0f, TEXT_BODY,
                        ColorAlpha(COLOR_TEXT, alpha));
   }
 }
@@ -377,67 +585,173 @@ static void draw_hud(const App *app) {
 static Rectangle draw_panel(float width, float height) {
   int w = GetScreenWidth();
   int h = GetScreenHeight();
-  DrawRectangle(0, 0, w, h, ColorAlpha(BLACK, 0.5f));
+  DrawRectangle(0, 0, w, h, ColorAlpha(BLACK, 0.55f));
   Rectangle panel = {floorf(((float)w - width) / 2.0f),
                      floorf(((float)h - height) / 2.0f), width, height};
-  DrawRectangleRounded(panel, 0.06f, 8, COLOR_PANEL);
-  DrawRectangleRoundedLinesEx(panel, 0.06f, 8, 2.0f, COLOR_PANEL_EDGE);
+  fill_rounded(offset_rect(panel, 0.0f, 8.0f), 20.0f, ColorAlpha(BLACK, 0.35f));
+  fill_rounded(panel, 20.0f, COLOR_PANEL);
+  stroke_rounded(panel, 20.0f, 2.0f, COLOR_PANEL_EDGE);
   return panel;
 }
 
-static void draw_help(void) {
-  static const char *const ROWS[][2] = {
-      {"Arrows, WASD, HJKL", "Move"},
-      {"Left click", "Walk there, pick a box, push it"},
-      {"U, Z, Ctrl+Z, Mouse 4", "Undo"},
-      {"Ctrl+Shift+Z, Ctrl+R, Mouse 5", "Redo"},
-      {"R", "Restart level"},
-      {"N, P or ], [", "Next or previous level"},
-      {"Ctrl+], Ctrl+[", "Next or previous unsolved level"},
-      {"Tab", "Solve and play the solution"},
-      {"I", "Toggle instant moves"},
-      {"Wheel, = and -, 0", "Zoom in and out, reset view"},
-      {"Right drag", "Pan the view"},
-      {"Ctrl+V, Ctrl+C, drop file", "Import or export XSB levels"},
-      {"F11", "Toggle fullscreen"},
-      {"?  /  Esc", "Close this panel  /  Quit"},
-  };
-  enum { ROW_COUNT = sizeof ROWS / sizeof ROWS[0] };
-  const float pad = 36.0f;
-  const float gap = 28.0f;
-  const float row_h = 24.0f;
+typedef struct {
+  const char *keys[2];
+  const char *action;
+} HelpRow;
 
-  float key_w = 0.0f;
-  float action_w = 0.0f;
-  for (int i = 0; i < ROW_COUNT; i++) {
-    key_w = fmaxf(key_w, text_width(ROWS[i][0], 1));
-    action_w = fmaxf(action_w, text_width(ROWS[i][1], 1));
+typedef struct {
+  const char *title;
+  const HelpRow *rows;
+  int count;
+} HelpSection;
+
+static float help_keys_width(const HelpRow *row) {
+  float w = 0.0f;
+  for (int k = 0; k < 2 && row->keys[k] != NULL; k++) {
+    w += key_width(row->keys[k]) + 6.0f;
   }
-  Rectangle panel = draw_panel(2.0f * pad + key_w + gap + action_w,
-                               96.0f + row_h * (float)ROW_COUNT);
+  return w;
+}
 
-  draw_text_centered("Controls", panel.y + 24.0f, 2, COLOR_TEXT);
-  for (int i = 0; i < ROW_COUNT; i++) {
-    float y = panel.y + 76.0f + row_h * (float)i;
-    draw_text(ROWS[i][0], panel.x + pad, y, 1, COLOR_TEXT);
-    draw_text(ROWS[i][1], panel.x + pad + key_w + gap, y, 1, COLOR_TEXT_DIM);
+static float help_column_height(const HelpSection *sections, int count) {
+  float h = 0.0f;
+  for (int s = 0; s < count; s++) {
+    h += 30.0f + 32.0f * (float)sections[s].count;
+    if (s + 1 < count) {
+      h += 14.0f;
+    }
+  }
+  return h;
+}
+
+static float help_column_width(const HelpSection *sections, int count,
+                               float *keys_w) {
+  float action_w = 0.0f;
+  *keys_w = 0.0f;
+  for (int s = 0; s < count; s++) {
+    for (int i = 0; i < sections[s].count; i++) {
+      *keys_w = fmaxf(*keys_w, help_keys_width(&sections[s].rows[i]));
+      action_w =
+          fmaxf(action_w, text_width(sections[s].rows[i].action, TEXT_BODY));
+    }
+  }
+  return *keys_w + 12.0f + action_w;
+}
+
+static void draw_help_column(const HelpSection *sections, int count, float x,
+                             float y, float keys_w) {
+  for (int s = 0; s < count; s++) {
+    draw_text(sections[s].title, x, y, TEXT_SMALL, COLOR_ACCENT);
+    y += 30.0f;
+    for (int i = 0; i < sections[s].count; i++) {
+      const HelpRow *row = &sections[s].rows[i];
+      float kx = x;
+      for (int k = 0; k < 2 && row->keys[k] != NULL; k++) {
+        kx += draw_key(row->keys[k], kx, y, 1.0f) + 6.0f;
+      }
+      draw_text(row->action, x + keys_w + 12.0f, y + 4.0f, TEXT_BODY,
+                COLOR_TEXT);
+      y += 32.0f;
+    }
+    y += 14.0f;
   }
 }
 
-static void draw_complete(const App *app) {
-  const char *title = app->all_done ? "All levels complete" : "Level complete";
-  const char *prompt =
-      app->all_done ? "Press Enter to play again" : "Press Enter to continue";
-  char stats[64];
-  snprintf(stats, sizeof stats, "%d moves   %d pushes", app->game.moves,
-           app->game.pushes);
+static void draw_help(void) {
+  static const HelpRow MOVE[] = {
+      {{ARROWS, "WASD"}, "Move"},
+      {{"Click", NULL}, "Walk to a cell"},
+      {{"Click box", NULL}, "Pick where to push it"},
+  };
+  static const HelpRow LEVELS[] = {
+      {{"N", "P"}, "Next or previous level"},
+      {{"Ctrl", "]"}, "Next unsolved level"},
+      {{"Tab", NULL}, "Solve it for me"},
+      {{"Ctrl", "V"}, "Paste XSB levels"},
+      {{"Ctrl", "C"}, "Copy level as XSB"},
+  };
+  static const HelpRow HISTORY[] = {
+      {{"Z", "U"}, "Undo"},
+      {{"Ctrl", "R"}, "Redo"},
+      {{"R", NULL}, "Restart level"},
+  };
+  static const HelpRow VIEW[] = {
+      {{"Wheel", NULL}, "Zoom"},
+      {{"Right drag", NULL}, "Pan"},
+      {{"0", NULL}, "Reset view"},
+      {{"I", NULL}, "Instant moves"},
+      {{"F11", NULL}, "Fullscreen"},
+  };
+  static const HelpSection LEFT[] = {
+      {"MOVE", MOVE, 3},
+      {"LEVELS", LEVELS, 5},
+  };
+  static const HelpSection RIGHT[] = {
+      {"UNDO", HISTORY, 3},
+      {"VIEW", VIEW, 5},
+  };
+  const float pad = 36.0f;
+  const float col_gap = 48.0f;
 
-  float width = fmaxf(text_width(title, 3), text_width(stats, 2));
-  width = fmaxf(460.0f, width + 80.0f);
-  Rectangle panel = draw_panel(width, 200.0f);
-  draw_text_centered(title, panel.y + 32.0f, 3, COLOR_TEXT);
-  draw_text_centered(stats, panel.y + 104.0f, 2, COLOR_TEXT_DIM);
-  draw_text_centered(prompt, panel.y + 152.0f, 1, COLOR_TEXT_DIM);
+  float left_keys = 0.0f;
+  float right_keys = 0.0f;
+  float left_w = help_column_width(LEFT, 2, &left_keys);
+  float right_w = help_column_width(RIGHT, 2, &right_keys);
+  float body_h =
+      fmaxf(help_column_height(LEFT, 2), help_column_height(RIGHT, 2));
+  Rectangle panel = draw_panel(2.0f * pad + left_w + col_gap + right_w,
+                               96.0f + body_h + 56.0f);
+  float cx = panel.x + panel.width / 2.0f;
+
+  draw_text_centered("Controls", cx, panel.y + 28.0f, TEXT_TITLE * 0.8f,
+                     COLOR_TEXT);
+  float y = panel.y + 92.0f;
+  draw_help_column(LEFT, 2, panel.x + pad, y, left_keys);
+  draw_help_column(RIGHT, 2, panel.x + pad + left_w + col_gap, y, right_keys);
+
+  static const Hint CLOSE[] = {{"?", "Close"}, {"Esc", "Quit"}};
+  draw_hint_row(CLOSE, 2, cx, panel.y + panel.height - 48.0f, 1.0f);
+}
+
+static void draw_complete(const App *app) {
+  const char *title =
+      app->all_done ? "All levels complete!" : "Level complete!";
+  const float width = 520.0f;
+  const float height = 300.0f;
+  Rectangle panel = draw_panel(width, height);
+  float cx = panel.x + panel.width / 2.0f;
+
+  float icon = 76.0f;
+  Rectangle crate = {cx - icon / 2.0f, panel.y - icon / 2.0f, icon, icon};
+  fill_rounded(offset_rect(crate, 4.0f, 6.0f), 12.0f, COLOR_SHADOW);
+  draw_sprite(SPRITE_BOX_DONE, crate);
+
+  draw_text_centered(title, cx, panel.y + 58.0f, TEXT_TITLE, COLOR_TEXT);
+
+  char moves[16];
+  char pushes[16];
+  char level[32];
+  snprintf(moves, sizeof moves, "%d", app->game.moves);
+  snprintf(pushes, sizeof pushes, "%d", app->game.pushes);
+  snprintf(level, sizeof level, "%d / %d", app->level + 1, levels_count());
+  const char *labels[3] = {"LEVEL", "MOVES", "PUSHES"};
+  const char *values[3] = {level, moves, pushes};
+  float card_w = 132.0f;
+  float cards_x = cx - (3.0f * card_w + 2.0f * 12.0f) / 2.0f;
+  for (int i = 0; i < 3; i++) {
+    Rectangle r = {cards_x + (float)i * (card_w + 12.0f), panel.y + 122.0f,
+                   card_w, 68.0f};
+    fill_rounded(r, 12.0f, ColorAlpha(BLACK, 0.22f));
+    draw_text_centered(labels[i], r.x + card_w / 2.0f, r.y + 10.0f,
+                       TEXT_SMALL, COLOR_MUTED);
+    draw_text_centered(values[i], r.x + card_w / 2.0f, r.y + 30.0f,
+                       TEXT_VALUE, COLOR_TEXT);
+  }
+
+  Hint hints[3] = {{"Enter", app->all_done ? "Play again" : "Next level"},
+                   {"Z", "Undo"},
+                   {"R", "Replay"}};
+  draw_hint_row(hints, 3, cx, panel.y + panel.height - 62.0f, 1.0f);
 }
 
 static void clear_queue(App *app) {
@@ -611,6 +925,16 @@ static void handle_click(App *app, int x, int y) {
       return;
     }
     game_push_targets(game, x, y, app->targets);
+    bool movable = false;
+    for (int ty = 0; ty < game->height && !movable; ty++) {
+      for (int tx = 0; tx < game->width && !movable; tx++) {
+        movable = app->targets[ty][tx];
+      }
+    }
+    if (!movable) {
+      set_message(app, "That box can't be moved right now");
+      return;
+    }
     app->selected = true;
     app->sel_x = x;
     app->sel_y = y;
@@ -801,6 +1125,24 @@ static void update(App *app, float dt) {
   run_queue(app);
 }
 
+/* Shows a pointing hand over cells that react to a click. */
+static void update_cursor(const App *app) {
+  Board board = layout_board(app);
+  int x = 0;
+  int y = 0;
+  int cursor = MOUSE_CURSOR_DEFAULT;
+  if (!app->show_help && !level_complete(app) &&
+      hover_cell(app, &board, &x, &y)) {
+    Cell cell = game_cell(&app->game, x, y);
+    bool target = app->selected && app->targets[y][x];
+    if (target || is_box_cell(cell) || cell == CELL_FLOOR ||
+        cell == CELL_GOAL) {
+      cursor = MOUSE_CURSOR_POINTING_HAND;
+    }
+  }
+  SetMouseCursor(cursor);
+}
+
 static void usage(FILE *stream) {
   fprintf(stream,
           "usage: sokobani [LEVEL | FILE.xsb]\n"
@@ -839,13 +1181,11 @@ int main(int argc, char **argv) {
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
   SetTraceLogLevel(LOG_ERROR);
   InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Sokobani");
-  SetWindowMinSize(640, 480);
+  SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
   SetTargetFPS(60);
   SetExitKey(KEY_NULL);
 
-  ui_font = LoadFontFromMemory(".ttf", FONT_DATA, (int)sizeof FONT_DATA,
-                               FONT_BASE, NULL, 0);
-  SetTextureFilter(ui_font.texture, TEXTURE_FILTER_POINT);
+  load_fonts();
   Image sheet =
       LoadImageFromMemory(".png", SPRITES_DATA, (int)sizeof SPRITES_DATA);
   sprites = LoadTextureFromImage(sheet);
@@ -869,12 +1209,15 @@ int main(int argc, char **argv) {
       break;
     }
     update(&app, GetFrameTime());
+    update_cursor(&app);
 
     Board board = layout_board(&app);
     BeginDrawing();
-    ClearBackground(COLOR_BACKGROUND);
+    ClearBackground(COLOR_BG_BOTTOM);
+    draw_background();
     draw_board(&app, &board, (float)GetTime());
     draw_hud(&app);
+    draw_footer(&app);
     if (app.show_help) {
       draw_help();
     } else if (level_complete(&app)) {
@@ -884,7 +1227,7 @@ int main(int argc, char **argv) {
   }
 
   UnloadTexture(sprites);
-  UnloadFont(ui_font);
+  unload_fonts();
   CloseWindow();
   levels_free();
   return EXIT_SUCCESS;

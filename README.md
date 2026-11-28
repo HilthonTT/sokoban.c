@@ -40,7 +40,7 @@ make run                          # start at level 1
 ./build/debug/sokobani pack.xsb   # import levels from an XSB file
 ```
 
-Push every crate onto a goal marker. A crate turns dark when it sits on a goal. The window is resizable and the board scales to fit.
+Push every crate onto a goal marker. A crate turns green when it sits on a goal. The window is resizable (minimum 800x600) and the board scales to fit.
 
 | Input                                  | Action                                         |
 | -------------------------------------- | ---------------------------------------------- |
@@ -70,7 +70,7 @@ The solver searches box pushes best-first with simple deadlock pruning. It handl
 
 Tiles, crates and the player character are from the [Sokoban pack](https://kenney.nl/assets/sokoban) by Kenney (CC0), in `assets/sprites/`.
 
-The interface font is [PixAntiqua](https://www.dafont.com/pixantiqua.font) by Gerhard Großmann (freeware), taken from the raylib examples. It is in `assets/fonts/` and is embedded in the executable at build time.
+The interface font is [DejaVu Sans](https://dejavu-fonts.github.io/) Bold (Bitstream Vera license, see `assets/fonts/DejaVu-LICENSE.txt`). Fonts and sprites are embedded in the executable at build time.
 
 ## Testing
 

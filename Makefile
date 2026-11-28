@@ -75,7 +75,7 @@ $(BIN): $(OBJS) $(RAYLIB_DEP)
 	$(CC) $(LDFLAGS) $(OBJS) $(RAYLIB_LIBS) $(LDLIBS) -o $@
 
 GEN_DIR        := $(BUILD_DIR)/gen
-FONT_TTF       := assets/fonts/pixantiqua.ttf
+FONT_TTF       := assets/fonts/DejaVuSans-Bold.ttf
 SPRITES_PNG    := assets/sprites/sokoban_spritesheet.png
 EMBED_HEADERS  := $(GEN_DIR)/font_data.h $(GEN_DIR)/sprites_data.h
 
