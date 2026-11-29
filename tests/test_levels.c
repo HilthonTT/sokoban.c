@@ -75,12 +75,12 @@ static void test_comment_titles(void) {
 static void test_long_utf8_title(void) {
   /* 30 two-byte characters: the cut at LEVELS_NAME_MAX - 1 bytes falls
      inside one, which must be dropped whole. */
-  char text[256] = "Title: ";
-  for (int i = 0; i < 30; i++) {
-    strcat(text, "\xc3\xa9");
-  }
-
-  strcat(text, "\n##########\n#@ $   .##\n##########\n");
+#define E5 "\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9"
+  const char *text = "Title: " E5 E5 E5 E5 E5 E5 "\n"
+                     "##########\n"
+                     "#@ $   .##\n"
+                     "##########\n";
+#undef E5
   int first = -1;
   EXPECT_EQ(levels_import(text, "utf8", &first), 1);
   const char *title = levels_title(first);
