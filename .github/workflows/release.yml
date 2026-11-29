@@ -91,6 +91,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v5
         with:
           path: dist
@@ -101,7 +102,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # This version's section of CHANGELOG.md, without its heading.
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]+\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > changes.md
           {
+            if [ -s changes.md ]; then
+              cat changes.md
+              echo
+              echo '---'
+              echo
+            fi
             echo "Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon),"
             echo "built by GitHub Actions from tag \`${GITHUB_REF_NAME}\`."
             echo "To build from source instead, see the README."

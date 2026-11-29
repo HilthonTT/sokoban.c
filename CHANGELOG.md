@@ -1,0 +1,55 @@
+# Changelog
+
+All notable changes to Sokobani are listed here. Versions follow the tags on
+the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
+
+## [1.0.1] - 2026-11-29
+
+### Added
+
+- Saved progress: your best moves and pushes for every solved level are kept
+  between runs, and each solution earns up to three stars against the level's
+  par.
+- Hints (`G`): the solver points out the next box to push and which way.
+- Deadlock warnings: a box that can no longer reach a goal turns red.
+- A settings screen for volume, animation speed, instant moves, box markers,
+  fullscreen and key rebinding, all saved between runs.
+- Gamepad support, menus included.
+- Sparks when a box lands on a goal, confetti when a level is solved, and a
+  bump when you walk into a wall.
+
+### Changed
+
+- The solver runs on a background thread, so the game never freezes while
+  it searches.
+- Menus and the HUD scale up to fill large windows and fullscreen.
+- Opening the levels folder no longer freezes the game while the file
+  manager starts.
+
+### Fixed
+
+- Long level titles with accented or other non-ASCII characters no longer
+  end in a broken character when shortened.
+- The Solve button on the toolbar shows its own key after rebinding, and no
+  empty key cap when Solve is unbound.
+- A settings file from a later version is no longer read as this version's
+  and saved over.
+- The Windows build.
+
+## [1.0.0] - 2026-11-28
+
+First release.
+
+- 30 built-in levels, each checked against the solver in the test suite.
+- Keyboard and mouse play: click to walk, click a box to see where it can be
+  pushed.
+- Undo, redo, restart, zoom and pan.
+- A push-based solver (`Tab`) that plays the solution back.
+- XSB level import from a file, the clipboard, a dropped file or the
+  command line, grouped into level packs with titles; XSB export with
+  `Ctrl+C`.
+- Main menu, level select and pause menu.
+- Prebuilt binaries for Windows, Linux and macOS, built by GitHub Actions.
+
+[1.0.1]: https://github.com/HilthonTT/sokobani.c/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/HilthonTT/sokobani.c/releases/tag/v1.0.0
