@@ -138,6 +138,8 @@ typedef struct {
   int file_count;
   int file_page;
   char folder[PATH_MAX_LEN];
+  /* The levels folder is being opened in the file manager. */
+  bool opening;
 
   char message[96];
   float message_time;

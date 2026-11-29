@@ -1,6 +1,7 @@
 #include "menus.h"
 
 #include "input.h"
+#include "launch.h"
 #include "play.h"
 #include "textfile.h"
 #include "ui.h"
@@ -668,9 +669,19 @@ static void custom_action(App *app, int item) {
   if (item == CUSTOM_PASTE) {
     app_import(app, GetClipboardText(), "Clipboard");
   } else if (item == CUSTOM_FOLDER) {
+    if (app->opening) {
+      return;
+    }
+
     MakeDirectory(app->folder);
-    OpenURL(app->folder);
-    app_message(app, "Opened the levels folder");
+    if (launch_open_folder(app->folder)) {
+      app->opening = true;
+      app_message(app, "Opening the levels folder...");
+    } else {
+      SetClipboardText(app->folder);
+      ui_play(SFX_ERROR);
+      app_message(app, "No file manager found - folder path copied");
+    }
   } else if (item == CUSTOM_REFRESH) {
     custom_scan(app);
     app_message(app, TextFormat("Found %d level file%s", app->file_count,
@@ -808,7 +819,8 @@ void custom_screen(App *app, bool interactive) {
       app->focus = item;
     }
 
-    UiButton b = {.label = LABELS[i],
+    bool busy = item == CUSTOM_FOLDER && app->opening;
+    UiButton b = {.label = busy ? "Opening..." : LABELS[i],
                   .key = KEYS[i],
                   .color = COLORS[i],
                   .focused = interactive && app->focus == item,

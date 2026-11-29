@@ -1,5 +1,6 @@
 #include "app.h"
 #include "input.h"
+#include "launch.h"
 #include "levels.h"
 #include "menus.h"
 #include "play.h"
@@ -293,6 +294,22 @@ static void update_global(App *app) {
   }
 }
 
+/* Picks up the result of opening the levels folder in the background. */
+static void poll_launch(App *app) {
+  LaunchState state = launch_poll();
+  if (state == LAUNCH_RUNNING) {
+    return;
+  }
+
+  if (state == LAUNCH_FAILED) {
+    SetClipboardText(app->folder);
+    ui_play(SFX_ERROR);
+    app_message(app, "Could not open the folder - its path is copied");
+  }
+
+  app->opening = false;
+}
+
 static void draw_screen(App *app, float dt, bool interactive) {
   ui_set_input(interactive);
   /* The menus are laid out for the design size and zoomed to fill a larger
@@ -333,6 +350,7 @@ static void frame(App *app, float dt) {
   input_update(dt, menu, app->overlay == OVERLAY_PAUSE);
   ui_begin_frame(dt);
   play_poll(app);
+  poll_launch(app);
   app_sync_progress(app);
   if (app->message_time > 0.0f) {
     app->message_time -= dt;

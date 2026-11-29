@@ -130,7 +130,7 @@ Open **Custom levels** from the main menu to see the level files the game found.
 - `levels/` in the current directory. The repository ships `levels/examples.xsb`, which also documents the format.
 - your user levels folder: `~/.local/share/sokobani/levels` on Linux (or `$XDG_DATA_HOME/sokobani/levels`), `~/Library/Application Support/sokobani/levels` on macOS, and `%APPDATA%\sokobani\levels` on Windows. **Open folder** creates and opens it.
 
-Pick a file to load it as a pack; its levels get their own tab in the level select. A file can hold any number of levels in XSB notation, and a `Title:` line before or after a board names the level. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels last for the session only, but your progress on them is saved, so it comes back when you load the same levels again.
+Pick a file to load it as a pack; its levels get their own tab in the level select. **Open folder** opens the folder in your file manager in the background; if no file manager can be started, the folder's path is copied to the clipboard instead. A file can hold any number of levels in XSB notation, and a `Title:` line before or after a board names the level. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels last for the session only, but your progress on them is saved, so it comes back when you load the same levels again.
 
 ## Credits
 
