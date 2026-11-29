@@ -630,6 +630,16 @@ static bool axis_blocked(Freeze *f, int x, int y, int dx, int dy) {
   int ay = y - dy;
   int bx = x + dx;
   int by = y + dy;
+  int w = f->game->width;
+  int h = f->game->height;
+
+  /* The edge of the board blocks like a wall. is_wall checks this too, but
+     the check here keeps every index below visibly in range, which the
+     static analyzer cannot otherwise follow through the recursion. */
+  if (ax < 0 || ay < 0 || ax >= w || ay >= h || bx < 0 || by < 0 || bx >= w ||
+      by >= h) {
+    return true;
+  }
 
   if (freeze_wall(f, ax, ay) || freeze_wall(f, bx, by)) {
     return true;
