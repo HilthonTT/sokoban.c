@@ -85,6 +85,26 @@ bool ui_wants_pointer(void);
 
 void ui_request_pointer(void);
 
+/* ---- Scaling ------------------------------------------------------------- */
+
+/* How much a window larger than the design size zooms the interface: 1 up
+   to 1024x768, growing with the window so menus fill a fullscreen display
+   instead of sitting small in its middle. */
+float ui_scale(void);
+
+/* Draws what follows on a zoomed canvas ui_screen_width() x
+   ui_screen_height() logical pixels in size, with the mouse scaled to
+   match. Text picks a font size for the zoom so it stays sharp. */
+void ui_begin_scaled(void);
+
+void ui_end_scaled(void);
+
+/* The size of the canvas being drawn on: the window, or the zoomed canvas
+   between ui_begin_scaled and ui_end_scaled. */
+float ui_screen_width(void);
+
+float ui_screen_height(void);
+
 /* ---- Text ---------------------------------------------------------------- */
 
 float ui_text_width(const char *text, float size, UiFont font);

@@ -23,8 +23,8 @@ const float TEXT_TITLE = 32.0f;
 const float TEXT_LOGO = 84.0f;
 
 enum {
-  DISPLAY_SIZES = 5,
-  BODY_SIZES = 2,
+  DISPLAY_SIZES = 8,
+  BODY_SIZES = 4,
   BLOCKERS_MAX = 128,
   /* Rows of transparent-free depth under the raised button textures. */
   BUTTON_DEPTH = 4,
@@ -38,8 +38,15 @@ typedef struct {
 
 #define BLOB(name) {(name), (int)sizeof(name)}
 
-static const int DISPLAY_PX[DISPLAY_SIZES] = {16, 24, 32, 48, 96};
-static const int BODY_PX[BODY_SIZES] = {18, 24};
+/* Large sizes are for text on a canvas zoomed up to fill a big window. */
+static const int DISPLAY_PX[DISPLAY_SIZES] = {16, 24, 32, 48, 64, 96, 144, 192};
+static const int BODY_PX[BODY_SIZES] = {18, 24, 36, 48};
+
+/* The window size the interface is laid out for. A larger window zooms the
+   menus and the HUD up to match. */
+static const float DESIGN_W = 1024.0f;
+static const float DESIGN_H = 768.0f;
+static const float SCALE_MAX = 3.0f;
 
 static Font display_fonts[DISPLAY_SIZES];
 static Font body_fonts[BODY_SIZES];
@@ -64,6 +71,8 @@ static int blocker_count[2] = {0, 0};
 static int blocker_frame = 0;
 static Vector2 last_mouse = {-1.0f, -1.0f};
 static bool mouse_moved = false;
+static float view_scale = 1.0f;
+static bool scaled = false;
 
 static Texture2D load_texture(Blob blob) {
   Image image = LoadImageFromMemory(".png", blob.data, blob.size);
@@ -227,15 +236,21 @@ void ui_set_input(bool enabled) {
   input_enabled = enabled;
 }
 
+/* Blockers are kept in window pixels, so a widget drawn on the zoomed
+   canvas still blocks clicks on the board, which is not zoomed. */
 static void add_blocker(Rectangle r) {
   int f = blocker_frame;
   if (blocker_count[f] < BLOCKERS_MAX) {
-    blockers[f][blocker_count[f]++] = r;
+    blockers[f][blocker_count[f]++] =
+        (Rectangle){r.x * view_scale, r.y * view_scale, r.width * view_scale,
+                    r.height * view_scale};
   }
 }
 
 bool ui_mouse_on_widget(void) {
   Vector2 mouse = GetMousePosition();
+  mouse.x *= view_scale;
+  mouse.y *= view_scale;
   int f = 1 - blocker_frame;
 
   for (int i = 0; i < blocker_count[f]; i++) {
@@ -255,11 +270,56 @@ void ui_request_pointer(void) {
   pointer = true;
 }
 
+/* ---- Scaling ------------------------------------------------------------- */
+
+float ui_scale(void) {
+  float s = fminf((float)GetScreenWidth() / DESIGN_W,
+                  (float)GetScreenHeight() / DESIGN_H);
+
+  return fminf(fmaxf(s, 1.0f), SCALE_MAX);
+}
+
+void ui_begin_scaled(void) {
+  if (scaled) {
+    return;
+  }
+
+  scaled = true;
+  view_scale = ui_scale();
+  if (view_scale > 1.0f) {
+    BeginMode2D((Camera2D){.zoom = view_scale});
+    SetMouseScale(1.0f / view_scale, 1.0f / view_scale);
+  }
+}
+
+void ui_end_scaled(void) {
+  if (!scaled) {
+    return;
+  }
+
+  if (view_scale > 1.0f) {
+    EndMode2D();
+    SetMouseScale(1.0f, 1.0f);
+  }
+
+  scaled = false;
+  view_scale = 1.0f;
+}
+
+float ui_screen_width(void) {
+  return (float)GetScreenWidth() / view_scale;
+}
+
+float ui_screen_height(void) {
+  return (float)GetScreenHeight() / view_scale;
+}
+
 /* ---- Text ---------------------------------------------------------------- */
 
 /* The smallest loaded font at least as large as size, so text is only ever
    scaled down. */
 static Font font_for(float size, UiFont font) {
+  size *= view_scale;
   const int *px = font == FONT_BODY ? BODY_PX : DISPLAY_PX;
   Font *set = font == FONT_BODY ? body_fonts : display_fonts;
   int count = font == FONT_BODY ? BODY_SIZES : DISPLAY_SIZES;
@@ -383,7 +443,8 @@ void ui_stroke_rounded(Rectangle r, float radius, float thick, Color color) {
 }
 
 void ui_background(void) {
-  DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), UI_BG_TOP,
+  DrawRectangleGradientV(0, 0, (int)ceilf(ui_screen_width()),
+                         (int)ceilf(ui_screen_height()), UI_BG_TOP,
                          UI_BG_BOTTOM);
 }
 
@@ -408,11 +469,11 @@ void ui_panel(Rectangle r, UiColor color) {
 
 Rectangle ui_dialog(float width, float height, const char *title,
                     UiColor color) {
-  int sw = GetScreenWidth();
-  int sh = GetScreenHeight();
-  DrawRectangle(0, 0, sw, sh, ColorAlpha(BLACK, 0.5f));
-  Rectangle panel = {floorf(((float)sw - width) / 2.0f),
-                     floorf(((float)sh - height) / 2.0f), width, height};
+  float sw = ui_screen_width();
+  float sh = ui_screen_height();
+  DrawRectangle(0, 0, (int)ceilf(sw), (int)ceilf(sh), ColorAlpha(BLACK, 0.5f));
+  Rectangle panel = {floorf((sw - width) / 2.0f), floorf((sh - height) / 2.0f),
+                     width, height};
   ui_fill_rounded((Rectangle){panel.x, panel.y + 10.0f, width, height}, 10.0f,
                   ColorAlpha(BLACK, 0.3f));
   nine_slice(buttons[UI_GREY], panel, 12, 16, WHITE);

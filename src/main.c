@@ -230,6 +230,12 @@ static void update_global(App *app) {
 
 static void draw_screen(App *app, float dt, bool interactive) {
   ui_set_input(interactive);
+  /* The menus are laid out for the design size and zoomed to fill a larger
+     window. The play screen sizes its board itself and zooms only its HUD. */
+  if (app->screen != SCREEN_PLAY) {
+    ui_begin_scaled();
+  }
+
   switch (app->screen) {
   case SCREEN_MENU:
     menu_screen(app, interactive);
@@ -244,6 +250,8 @@ static void draw_screen(App *app, float dt, bool interactive) {
     play_frame(app, dt, interactive);
     break;
   }
+
+  ui_end_scaled();
 }
 
 /* The screen gets input only if no overlay was open when the frame began;
@@ -276,14 +284,15 @@ static void frame(App *app, float dt) {
   }
 
   ui_set_input(true);
+  ui_begin_scaled();
   if (app->screen != SCREEN_PLAY && app->message_time > 0.0f) {
     /* Screens other than play show messages at the bottom too. */
     float alpha = app->message_time < 0.4f ? app->message_time / 0.4f : 1.0f;
     float w = ui_text_width(app->message, TEXT_BODY, FONT_BODY) + 44.0f;
-    Rectangle r = {((float)GetScreenWidth() - w) / 2.0f,
-                   (float)GetScreenHeight() - 100.0f, w, TEXT_BODY + 20.0f};
+    Rectangle r = {(ui_screen_width() - w) / 2.0f, ui_screen_height() - 100.0f,
+                   w, TEXT_BODY + 20.0f};
     ui_fill_rounded(r, r.height / 2.0f, ColorAlpha(UI_INK, 0.95f * alpha));
-    ui_text_centered(app->message, (float)GetScreenWidth() / 2.0f, r.y + 10.0f,
+    ui_text_centered(app->message, ui_screen_width() / 2.0f, r.y + 10.0f,
                      TEXT_BODY, FONT_BODY, ColorAlpha(UI_WHITE, alpha));
   }
 
@@ -294,6 +303,8 @@ static void frame(App *app, float dt) {
       help_overlay(app);
     }
   }
+
+  ui_end_scaled();
 #ifdef SOKOBANI_CAPTURE
   capture_frame();
 #endif

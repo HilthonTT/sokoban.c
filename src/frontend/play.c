@@ -95,14 +95,20 @@ static bool key_hit(int key) {
 
 /* ---- Board -------------------------------------------------------------- */
 
+/* In window pixels: the board is not drawn on the zoomed canvas, but leaves
+   room for the HUD and toolbar, which are. */
 static Board layout_board(const App *app) {
   const Game *game = &app->game;
-  float avail_w = (float)(GetScreenWidth() - 2 * BOARD_MARGIN);
-  float avail_h =
-      (float)(GetScreenHeight() - HUD_TOP - HUD_BOTTOM - 2 * BOARD_MARGIN);
+  float hud = ui_scale();
+  float hud_top = (float)HUD_TOP * hud;
+  float avail_w = (float)GetScreenWidth() - 2.0f * (float)BOARD_MARGIN;
+  float avail_h = (float)GetScreenHeight() - hud_top - (float)HUD_BOTTOM * hud -
+                  2.0f * (float)BOARD_MARGIN;
   float fit =
       fminf(avail_w / (float)game->width, avail_h / (float)game->height);
-  fit = fminf(fit, (float)MAX_TILE);
+  /* The largest tile grows with the HUD, so a fullscreen board is not left
+     small in the middle of the screen. */
+  fit = fminf(fit, (float)MAX_TILE * hud);
   float tile = fmaxf(floorf(fit * app->zoom), (float)MIN_TILE);
 
   Board board;
@@ -110,7 +116,7 @@ static Board layout_board(const App *app) {
   board.x =
       floorf(((float)GetScreenWidth() - tile * (float)game->width) / 2.0f +
              app->pan.x);
-  board.y = floorf((float)(HUD_TOP + BOARD_MARGIN) +
+  board.y = floorf(hud_top + (float)BOARD_MARGIN +
                    (avail_h - tile * (float)game->height) / 2.0f + app->pan.y);
   return board;
 }
@@ -1068,7 +1074,7 @@ static void draw_hud(App *app) {
            game->box_count);
   bool solved = game_is_solved(game);
 
-  float right = (float)(GetScreenWidth() - BOARD_MARGIN);
+  float right = ui_screen_width() - (float)BOARD_MARGIN;
   right -= stat_card_width("PUSHES", pushes);
   draw_stat_card(right, top, "PUSHES", pushes, UI_INK);
   right -= gap + stat_card_width("MOVES", moves);
@@ -1078,7 +1084,7 @@ static void draw_hud(App *app) {
 
   const char *title = levels_title(app->level);
   if (title != NULL) {
-    float cx = (float)GetScreenWidth() / 2.0f;
+    float cx = ui_screen_width() / 2.0f;
     float avail = 2.0f * fminf(cx - x, right - cx) - 24.0f;
     const char *fit = ui_ellipsize(title, TEXT_BODY, FONT_DISPLAY, avail);
     ui_text_centered(fit, cx, top + 74.0f, TEXT_BODY, FONT_DISPLAY,
@@ -1096,6 +1102,25 @@ typedef enum {
   TOOL_COUNT,
 } Tool;
 
+/* Fills widths with each toolbar button's width and returns the total. */
+static float tools_width(const UiButton *tools, float *widths, bool keys,
+                         float gap) {
+  const float key_h = roundf(16.0f * 1.3f);
+  float total = gap * (float)(TOOL_COUNT - 1);
+
+  for (int i = 0; i < TOOL_COUNT; i++) {
+    const char *key = tools[i].key;
+    widths[i] = ui_text_width(tools[i].label, 16.0f, FONT_DISPLAY) + 36.0f;
+    if (keys && key != NULL && key[0] != '\0') {
+      widths[i] += ui_keycap_width(key, key_h) + 10.0f;
+    }
+
+    total += widths[i];
+  }
+
+  return total;
+}
+
 static void draw_toolbar(App *app) {
   bool solving = app->auto_solving || app->solve_job != NULL;
   const UiButton tools[TOOL_COUNT] = {
@@ -1111,20 +1136,21 @@ static void draw_toolbar(App *app) {
   };
   const float gap = 10.0f;
   float widths[TOOL_COUNT];
-  float total = gap * (float)(TOOL_COUNT - 1);
+  /* A narrow window drops the key caps so every button still fits. */
+  bool show_keys = tools_width(tools, widths, true, gap) <=
+                   ui_screen_width() - 2.0f * (float)BOARD_MARGIN;
+  float total = tools_width(tools, widths, show_keys, gap);
+
+  float x = roundf((ui_screen_width() - total) / 2.0f);
+  float y = ui_screen_height() - TOOL_H - 22.0f;
 
   for (int i = 0; i < TOOL_COUNT; i++) {
-    float key_h = roundf(16.0f * 1.3f);
-    widths[i] = ui_text_width(tools[i].label, 16.0f, FONT_DISPLAY) +
-                ui_keycap_width(tools[i].key, key_h) + 10.0f + 36.0f;
-    total += widths[i];
-  }
+    UiButton shown = tools[i];
+    if (!show_keys) {
+      shown.key = NULL;
+    }
 
-  float x = roundf(((float)GetScreenWidth() - total) / 2.0f);
-  float y = (float)GetScreenHeight() - TOOL_H - 22.0f;
-
-  for (int i = 0; i < TOOL_COUNT; i++) {
-    if (ui_button((Rectangle){x, y, widths[i], TOOL_H}, &tools[i])) {
+    if (ui_button((Rectangle){x, y, widths[i], TOOL_H}, &shown)) {
       switch ((Tool)i) {
       case TOOL_UNDO:
         undo(app);
@@ -1157,10 +1183,10 @@ static void draw_message(const App *app) {
   }
 
   float alpha = fminf(1.0f, app->message_time / 0.4f);
-  float cx = (float)GetScreenWidth() / 2.0f;
+  float cx = ui_screen_width() / 2.0f;
   float w = ui_text_width(app->message, TEXT_BODY, FONT_BODY) + 44.0f;
   Rectangle r = {roundf(cx - w / 2.0f),
-                 (float)GetScreenHeight() - (float)HUD_BOTTOM - 52.0f, w,
+                 ui_screen_height() - (float)HUD_BOTTOM - 52.0f, w,
                  TEXT_BODY + 20.0f};
   ui_fill_rounded(offset_rect(r, 0.0f, 3.0f), r.height / 2.0f,
                   ColorAlpha(UI_SHADOW, alpha));
@@ -1376,6 +1402,7 @@ void play_frame(App *app, float dt, bool interactive) {
   ui_background();
   draw_board(app, &board, ui_time(), interactive && !app->complete);
   bool hud_input = interactive && !app->complete;
+  ui_begin_scaled();
   ui_set_input(hud_input);
   draw_hud(app);
   draw_toolbar(app);
@@ -1385,4 +1412,6 @@ void play_frame(App *app, float dt, bool interactive) {
   if (app->complete && app->screen == SCREEN_PLAY) {
     draw_complete(app);
   }
+
+  ui_end_scaled();
 }

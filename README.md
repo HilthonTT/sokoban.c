@@ -60,7 +60,7 @@ make run                          # open the main menu
 ./build/debug/sokobani pack.xsb   # import levels from an XSB file and play them
 ```
 
-Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600) and the board scales to fit. Everything in the menus works with the mouse or with the arrow keys and Enter.
+Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse or with the arrow keys and Enter.
 
 | Input                                | Action                                      |
 | ------------------------------------ | ------------------------------------------- |

@@ -37,11 +37,11 @@ static void draw_sprite(Rectangle src, Rectangle dest) {
 }
 
 static void screen_title(const char *title, float y) {
-  ui_text_shadowed(title,
-                   ((float)GetScreenWidth() -
-                    ui_text_width(title, TEXT_TITLE, FONT_DISPLAY)) /
-                       2.0f,
-                   y, TEXT_TITLE, FONT_DISPLAY, UI_WHITE);
+  ui_text_shadowed(
+      title,
+      (ui_screen_width() - ui_text_width(title, TEXT_TITLE, FONT_DISPLAY)) /
+          2.0f,
+      y, TEXT_TITLE, FONT_DISPLAY, UI_WHITE);
 }
 
 /* A "Back" button in the top-left corner. Returns true if it, or Escape,
@@ -67,8 +67,8 @@ static void draw_hints(const char *const *keys, const char *const *actions,
   }
 
   total -= 24.0f;
-  float x = roundf(((float)GetScreenWidth() - total) / 2.0f);
-  float y = (float)GetScreenHeight() - 44.0f;
+  float x = roundf((ui_screen_width() - total) / 2.0f);
+  float y = ui_screen_height() - 44.0f;
 
   for (int i = 0; i < count; i++) {
     x += ui_keycap(keys[i], x, y, h) + 8.0f;
@@ -187,8 +187,8 @@ static void menu_activate(App *app, MenuItem item) {
 
 void menu_screen(App *app, bool interactive) {
   ui_background();
-  float sw = (float)GetScreenWidth();
-  float sh = (float)GetScreenHeight();
+  float sw = ui_screen_width();
+  float sh = ui_screen_height();
   float cx = sw / 2.0f;
   bool roomy = sh >= 700.0f;
   float tile = roomy ? 56.0f : 44.0f;
@@ -288,7 +288,7 @@ static void draw_pack_tabs(App *app, float y) {
 
   total -= gap;
   /* Start from the selected tab if they don't all fit. */
-  float avail = (float)GetScreenWidth() - 48.0f;
+  float avail = ui_screen_width() - 48.0f;
   int start = 0;
 
   while (start < app->pack && start + 1 < count && total > avail) {
@@ -296,9 +296,9 @@ static void draw_pack_tabs(App *app, float y) {
     start++;
   }
 
-  float x = roundf(((float)GetScreenWidth() - fminf(total, avail)) / 2.0f);
+  float x = roundf((ui_screen_width() - fminf(total, avail)) / 2.0f);
   for (int i = start; i < count; i++) {
-    if (x + widths[i] > (float)GetScreenWidth() - 24.0f) {
+    if (x + widths[i] > ui_screen_width() - 24.0f) {
       break;
     }
 
@@ -387,8 +387,8 @@ static void levels_keys(App *app, int size, int pages) {
 
 void levels_screen(App *app, bool interactive) {
   ui_background();
-  float sw = (float)GetScreenWidth();
-  float sh = (float)GetScreenHeight();
+  float sw = ui_screen_width();
+  float sh = ui_screen_height();
 
   if (app->pack < 0 || app->pack >= levels_pack_count()) {
     app->pack = 0;
@@ -671,8 +671,8 @@ static void custom_action(App *app, int item) {
 
 void custom_screen(App *app, bool interactive) {
   ui_background();
-  float sw = (float)GetScreenWidth();
-  float sh = (float)GetScreenHeight();
+  float sw = ui_screen_width();
+  float sh = ui_screen_height();
   screen_title("Custom levels", 28.0f);
 
   if (interactive && back_button()) {
@@ -934,8 +934,7 @@ void help_overlay(App *app) {
   float pad = 36.0f;
   float col_gap = 44.0f;
 
-  if (2.0f * pad + left_w + col_gap + right_w >
-      (float)GetScreenWidth() - 40.0f) {
+  if (2.0f * pad + left_w + col_gap + right_w > ui_screen_width() - 40.0f) {
     pad = 24.0f;
     col_gap = 24.0f;
   }
