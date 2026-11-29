@@ -70,6 +70,7 @@ static Texture2D load_texture(Blob blob) {
   Texture2D texture = LoadTextureFromImage(image);
   UnloadImage(image);
   SetTextureFilter(texture, TEXTURE_FILTER_BILINEAR);
+
   return texture;
 }
 
@@ -78,6 +79,7 @@ static Sound load_sound(Blob blob, float volume) {
   Sound sound = LoadSoundFromWave(wave);
   UnloadWave(wave);
   SetSoundVolume(sound, volume);
+
   return sound;
 }
 
@@ -86,6 +88,7 @@ static void load_font_set(Blob blob, const int *px, int count, Font *out) {
   for (int c = 32; c < 127; c++) {
     codepoints[c - 32] = c;
   }
+
   for (int i = 0; i < count; i++) {
     out[i] =
         LoadFontFromMemory(".ttf", blob.data, blob.size, px[i], codepoints, 95);
@@ -96,9 +99,11 @@ static void load_font_set(Blob blob, const int *px, int count, Font *out) {
 static void load_sounds(void) {
   InitAudioDevice();
   audio_ready = IsAudioDeviceReady();
+
   if (!audio_ready) {
     return;
   }
+
   sounds[SFX_CLICK] = load_sound((Blob)BLOB(ASSET_CLICK_A_OGG), 0.6f);
   sounds[SFX_FOCUS] = load_sound((Blob)BLOB(ASSET_TAP_A_OGG), 0.25f);
   sounds[SFX_PUSH] = load_sound((Blob)BLOB(ASSET_TAP_B_OGG), 0.45f);
@@ -141,6 +146,7 @@ void ui_load(void) {
     buttons[i] = load_texture(raised[i]);
     buttons_pressed[i] = load_texture(pressed[i]);
   }
+
   field = load_texture((Blob)BLOB(ASSET_FIELD_PNG));
   icons[ICON_STAR] = load_texture((Blob)BLOB(ASSET_STAR_PNG));
   icons[ICON_STAR_EMPTY] = load_texture((Blob)BLOB(ASSET_STAR_EMPTY_PNG));
@@ -157,28 +163,34 @@ void ui_unload(void) {
     for (int i = 0; i < FANFARE_NOTES; i++) {
       UnloadSoundAlias(fanfare[i]);
     }
+
     UnloadSoundAlias(sounds[SFX_ERROR]);
     for (int i = 0; i < SFX_COUNT; i++) {
       if (i != SFX_ERROR) {
         UnloadSound(sounds[i]);
       }
     }
+
     CloseAudioDevice();
   }
+
   for (int i = 0; i < ICON_COUNT; i++) {
     if (icons[i].id != 0) {
       UnloadTexture(icons[i]);
     }
   }
+
   UnloadTexture(field);
   for (int i = 0; i < UI_COLOR_COUNT; i++) {
     UnloadTexture(buttons[i]);
     UnloadTexture(buttons_pressed[i]);
   }
+
   UnloadTexture(sprites);
   for (int i = 0; i < DISPLAY_SIZES; i++) {
     UnloadFont(display_fonts[i]);
   }
+
   for (int i = 0; i < BODY_SIZES; i++) {
     UnloadFont(body_fonts[i]);
   }
@@ -201,6 +213,7 @@ void ui_begin_frame(float dt) {
       if (audio_ready && sound_on) {
         PlaySound(fanfare[fanfare_next]);
       }
+
       fanfare_next++;
     }
   }
@@ -224,11 +237,13 @@ static void add_blocker(Rectangle r) {
 bool ui_mouse_on_widget(void) {
   Vector2 mouse = GetMousePosition();
   int f = 1 - blocker_frame;
+
   for (int i = 0; i < blocker_count[f]; i++) {
     if (CheckCollisionPointRec(mouse, blockers[f][i])) {
       return true;
     }
   }
+
   return false;
 }
 
@@ -248,11 +263,13 @@ static Font font_for(float size, UiFont font) {
   const int *px = font == FONT_BODY ? BODY_PX : DISPLAY_PX;
   Font *set = font == FONT_BODY ? body_fonts : display_fonts;
   int count = font == FONT_BODY ? BODY_SIZES : DISPLAY_SIZES;
+
   for (int i = 0; i < count; i++) {
     if ((float)px[i] >= size) {
       return set[i];
     }
   }
+
   return set[count - 1];
 }
 
@@ -287,21 +304,26 @@ void ui_text_shadowed(const char *text, float x, float y, float size,
 const char *ui_ellipsize(const char *text, float size, UiFont font,
                          float max_width) {
   static char buf[128];
-  snprintf(buf, sizeof buf, "%s", text);
+  snprintf(buf, sizeof(buf), "%s", text);
+
   if (ui_text_width(buf, size, font) <= max_width) {
     return buf;
   }
+
   size_t len = strlen(buf);
-  if (len > sizeof buf - 4) {
-    len = sizeof buf - 4;
+  if (len > sizeof(buf) - 4) {
+    len = sizeof(buf) - 4;
   }
+
   while (len > 0) {
     len--;
     memcpy(buf + len, "...", 4);
+
     if (ui_text_width(buf, size, font) <= max_width) {
       return buf;
     }
   }
+
   return "";
 }
 
@@ -314,6 +336,7 @@ Texture2D ui_sprites(void) {
 static void draw_menu_icon(Rectangle dest, Color tint) {
   float bar = roundf(dest.height * 0.16f);
   float gap = (dest.height - 3.0f * bar) / 2.0f;
+
   for (int i = 0; i < 3; i++) {
     Rectangle r = {dest.x, roundf(dest.y + (float)i * (bar + gap)), dest.width,
                    bar};
@@ -326,9 +349,11 @@ void ui_icon(UiIcon icon, Rectangle dest, Color tint) {
     draw_menu_icon(dest, tint);
     return;
   }
+
   if (icon <= ICON_NONE || icon >= ICON_COUNT) {
     return;
   }
+
   Texture2D t = icons[icon];
   /* Fit inside dest, keeping the aspect ratio. */
   float scale =
@@ -345,6 +370,7 @@ void ui_icon(UiIcon icon, Rectangle dest, Color tint) {
    radius in pixels instead. */
 static float roundness(Rectangle r, float radius) {
   float side = fminf(r.width, r.height);
+
   return side > 0.0f ? fminf(1.0f, 2.0f * radius / side) : 0.0f;
 }
 
@@ -397,6 +423,7 @@ Rectangle ui_dialog(float width, float height, const char *title,
   Color ink = color == UI_YELLOW ? UI_INK : UI_WHITE;
   float tw = ui_text_width(title, TEXT_TITLE, FONT_DISPLAY);
   float ty = bar.y + (bar_h - (float)BUTTON_DEPTH - TEXT_TITLE) / 2.0f;
+
   if (color == UI_YELLOW) {
     ui_text(title, bar.x + (width - tw) / 2.0f, ty, TEXT_TITLE, FONT_DISPLAY,
             ink);
@@ -404,6 +431,7 @@ Rectangle ui_dialog(float width, float height, const char *title,
     ui_text_shadowed(title, bar.x + (width - tw) / 2.0f, ty, TEXT_TITLE,
                      FONT_DISPLAY, ink);
   }
+
   return (Rectangle){panel.x, panel.y + bar_h, width, height - bar_h};
 }
 
@@ -420,6 +448,7 @@ float ui_chip(const char *label, float x, float y, Color color) {
 
 float ui_keycap_width(const char *label, float h) {
   float size = roundf(h * 0.5f);
+
   return fmaxf(h, ui_text_width(label, size, FONT_DISPLAY) + h * 0.6f);
 }
 
@@ -455,6 +484,7 @@ bool ui_button(Rectangle r, const UiButton *button) {
   bool down = hover && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
   bool clicked = hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
   add_blocker(r);
+
   if (hover) {
     pointer = true;
   }
@@ -474,6 +504,7 @@ bool ui_button(Rectangle r, const UiButton *button) {
                     6.0f, ColorAlpha(BLACK, 0.18f));
     nine_slice(buttons[button->color], r, 12, 16, WHITE);
   }
+
   if (button->selected) {
     Rectangle inner = {r.x + 3.0f, r.y + 3.0f + sink, r.width - 6.0f,
                        r.height - 6.0f - (float)BUTTON_DEPTH};
@@ -496,9 +527,11 @@ bool ui_button(Rectangle r, const UiButton *button) {
   float gap = 10.0f;
   float total = icon_w + key_w + label_w;
   int parts = (icon_w > 0.0f) + (key_w > 0.0f) + (label_w > 0.0f);
+
   if (parts > 1) {
     total += gap * (float)(parts - 1);
   }
+
   float x = roundf(r.x + (r.width - total) / 2.0f);
 
   if (icon_w > 0.0f) {
@@ -507,13 +540,16 @@ bool ui_button(Rectangle r, const UiButton *button) {
       dest = (Rectangle){x + icon_w * 0.1f, cy - icon_w * 0.36f, icon_w * 0.8f,
                          icon_w * 0.72f};
     }
+
     ui_icon(button->icon, dest, light ? UI_INK : WHITE);
     x += icon_w + gap;
   }
+
   if (key_w > 0.0f) {
     ui_keycap(button->key, x, roundf(cy - key_h / 2.0f - 1.0f), key_h);
     x += key_w + gap;
   }
+
   if (label_w > 0.0f) {
     float ty = roundf(cy - size / 2.0f);
     if (light) {
@@ -522,9 +558,11 @@ bool ui_button(Rectangle r, const UiButton *button) {
       ui_text_shadowed(button->label, x, ty, size, FONT_DISPLAY, ink);
     }
   }
+
   if (clicked) {
     ui_play(SFX_CLICK);
   }
+
   return clicked;
 }
 

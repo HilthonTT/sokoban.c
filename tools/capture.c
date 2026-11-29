@@ -65,21 +65,25 @@ static const KeyName KEYS[] = {
 };
 
 static int key_code(const char *name) {
-  for (size_t i = 0; i < sizeof KEYS / sizeof KEYS[0]; i++) {
+  for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
     if (strcmp(KEYS[i].name, name) == 0) {
       return KEYS[i].key;
     }
   }
+
   if (strlen(name) == 1) {
     char c = name[0];
     if (c >= 'a' && c <= 'z') {
       return KEY_A + (c - 'a');
     }
+
     if (c >= '0' && c <= '9') {
       return KEY_ZERO + (c - '0');
     }
   }
+
   fprintf(stderr, "capture: unknown key '%s'\n", name);
+
   return KEY_NULL;
 }
 
@@ -94,14 +98,17 @@ bool capture_start(const char *script_path) {
     fprintf(stderr, "capture: cannot read %s\n", script_path);
     return false;
   }
+
   char *p = script;
   while (*p != '\0' && line_count < MAX_LINES) {
     lines[line_count++] = p;
     p += strcspn(p, "\n");
+
     if (*p == '\n') {
       *p++ = '\0';
     }
   }
+
   return true;
 }
 
@@ -109,6 +116,7 @@ static void finish_gif(void) {
   if (!recording) {
     return;
   }
+
   MsfGifResult result = msf_gif_end(&gif);
   if (result.data != NULL &&
       SaveFileData(gif_path, result.data, (int)result.dataSize)) {
@@ -116,6 +124,7 @@ static void finish_gif(void) {
   } else {
     fprintf(stderr, "capture: failed to write %s\n", gif_path);
   }
+
   msf_gif_free(result);
   recording = false;
 }
@@ -126,9 +135,11 @@ static bool run_line(const char *line) {
   char arg[512] = "";
   int x = 0;
   int y = 0;
+
   if (sscanf(line, " %31s", cmd) != 1 || cmd[0] == '#') {
     return true;
   }
+
   if (strcmp(cmd, "wait") == 0 && sscanf(line, " %*s %d", &x) == 1) {
     wait_frames = x;
     return false;
@@ -138,6 +149,7 @@ static bool run_line(const char *line) {
   } else if (strcmp(cmd, "key") == 0 && sscanf(line, " %*s %31s", arg) == 1) {
     int key = key_code(arg);
     send(INPUT_KEY_DOWN, key, 0);
+
     if (release_count < MAX_RELEASES) {
       releases[release_count++] = key;
     }
@@ -160,10 +172,10 @@ static bool run_line(const char *line) {
              sscanf(line, " %*s %31s", arg) == 1) {
     draw_cursor = strcmp(arg, "on") == 0;
   } else if (strcmp(cmd, "shot") == 0 && sscanf(line, " %*s %511s", arg) == 1) {
-    snprintf(shot_path, sizeof shot_path, "%s", arg);
+    snprintf(shot_path, sizeof(shot_path), "%s", arg);
   } else if (strcmp(cmd, "gif") == 0 && sscanf(line, " %*s %511s", arg) == 1) {
     finish_gif();
-    snprintf(gif_path, sizeof gif_path, "%s", arg);
+    snprintf(gif_path, sizeof(gif_path), "%s", arg);
     msf_gif_begin(&gif, GetScreenWidth(), GetScreenHeight());
     recording = true;
     gif_frames = 0;
@@ -172,31 +184,38 @@ static bool run_line(const char *line) {
   } else {
     fprintf(stderr, "capture: bad command '%s'\n", line);
   }
+
   return true;
 }
 
 bool capture_step(float *dt) {
   *dt = FRAME_TIME;
   send(INPUT_MOUSE_POSITION, (int)cursor.x, (int)cursor.y);
+
   for (int i = 0; i < release_count; i++) {
     send(INPUT_KEY_UP, releases[i], 0);
   }
+
   release_count = 0;
   if (release_mouse) {
     send(INPUT_MOUSE_BUTTON_UP, MOUSE_BUTTON_LEFT, 0);
     release_mouse = false;
   }
+
   if (wait_frames > 0) {
     wait_frames--;
     return true;
   }
+
   while (line_pos < line_count) {
     if (!run_line(lines[line_pos++])) {
       return true;
     }
   }
+
   finish_gif();
   UnloadFileText(script);
+
   return false;
 }
 
@@ -204,17 +223,20 @@ static void draw_pointer(Vector2 p) {
   /* A classic arrow pointer, white with a dark outline. */
   const Vector2 shape[] = {{0, 0},   {0, 17}, {4, 13}, {7, 20},
                            {10, 19}, {7, 12}, {12, 12}};
-  const int n = (int)(sizeof shape / sizeof shape[0]);
+  const int n = (int)(sizeof(shape) / sizeof(shape[0]));
   Vector2 pts[8];
+
   for (int i = 0; i < n; i++) {
     pts[i] = (Vector2){p.x + shape[i].x * 1.2f, p.y + shape[i].y * 1.2f};
   }
+
   /* Fan the polygon from its tip. raylib culls one winding order, so draw
      both. */
   for (int i = 2; i < n; i++) {
     DrawTriangle(pts[0], pts[i], pts[i - 1], WHITE);
     DrawTriangle(pts[0], pts[i - 1], pts[i], WHITE);
   }
+
   for (int i = 0; i < n; i++) {
     DrawLineEx(pts[i], pts[(i + 1) % n], 1.6f, (Color){30, 30, 30, 255});
   }
@@ -224,22 +246,28 @@ void capture_frame(void) {
   if (draw_cursor) {
     draw_pointer(cursor);
   }
+
   if (shot_path[0] == '\0' && !recording) {
     return;
   }
+
   rlDrawRenderBatchActive();
   Image image = LoadImageFromScreen();
+
   if (shot_path[0] != '\0') {
     if (ExportImage(image, shot_path)) {
       printf("capture: wrote %s\n", shot_path);
     }
+
     shot_path[0] = '\0';
   }
+
   if (recording) {
     /* 30 frames a second in whole centiseconds: 3, 3, 4, ... */
     int cs = gif_frames % 3 == 2 ? 4 : 3;
     msf_gif_frame(&gif, image.data, cs, 16, image.width * 4);
     gif_frames++;
   }
+
   UnloadImage(image);
 }

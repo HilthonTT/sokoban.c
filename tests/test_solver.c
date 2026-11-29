@@ -9,9 +9,11 @@ static Direction moves[8192];
 static void expect_solves(void) {
   int len = solver_solve(&game, moves, 8192, SOLVER_DEFAULT_NODES);
   EXPECT(len > 0);
+
   for (int i = 0; i < len; i++) {
     EXPECT(game_move(&game, moves[i]) != MOVE_BLOCKED);
   }
+
   EXPECT(game_is_solved(&game));
 }
 
@@ -55,5 +57,6 @@ int main(void) {
   RUN_TEST(test_already_solved);
   RUN_TEST(test_unsolvable);
   RUN_TEST(test_node_limit);
+
   return TEST_REPORT();
 }

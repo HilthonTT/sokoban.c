@@ -7,5 +7,6 @@ static void test_arithmetic(void) {
 
 int main(void) {
   RUN_TEST(test_arithmetic);
+
   return TEST_REPORT();
 }

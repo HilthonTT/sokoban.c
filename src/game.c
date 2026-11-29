@@ -22,6 +22,7 @@ static bool set_error(const char **err, const char *msg) {
   if (err != NULL) {
     *err = msg;
   }
+
   return false;
 }
 
@@ -30,7 +31,7 @@ static bool mark_interior(Game *game) {
   bool seen[GAME_MAX_HEIGHT][GAME_MAX_WIDTH];
   int top = 0;
 
-  memset(seen, 0, sizeof seen);
+  memset(seen, 0, sizeof(seen));
   seen[game->player_y][game->player_x] = true;
   stack[top++] = game->player_y * GAME_MAX_WIDTH + game->player_x;
 
@@ -38,15 +39,19 @@ static bool mark_interior(Game *game) {
     int pos = stack[--top];
     int x = pos % GAME_MAX_WIDTH;
     int y = pos / GAME_MAX_WIDTH;
+
     for (int d = 0; d < 4; d++) {
       int nx = x + DX[d];
       int ny = y + DY[d];
+
       if (!in_bounds(game, nx, ny) || game->tiles[ny][nx] == TILE_VOID) {
         return false;
       }
+
       if (game->tiles[ny][nx] == TILE_WALL || seen[ny][nx]) {
         continue;
       }
+
       seen[ny][nx] = true;
       stack[top++] = ny * GAME_MAX_WIDTH + nx;
     }
@@ -60,6 +65,7 @@ static bool mark_interior(Game *game) {
       }
     }
   }
+
   return true;
 }
 
@@ -68,19 +74,22 @@ bool game_load(Game *game, const char *level, const char **err) {
   int x = 0;
   int y = 0;
 
-  memset(game, 0, sizeof *game);
+  memset(game, 0, sizeof(*game));
 
   for (const char *c = level; *c != '\0'; c++) {
     if (*c == '\n') {
       if (x > 0) {
         y++;
       }
+
       x = 0;
       continue;
     }
+
     if (x >= GAME_MAX_WIDTH || y >= GAME_MAX_HEIGHT) {
       return set_error(err, "level is too large");
     }
+
     switch (*c) {
     case '#':
       game->tiles[y][x] = TILE_WALL;
@@ -111,10 +120,12 @@ bool game_load(Game *game, const char *level, const char **err) {
     default:
       return set_error(err, "level contains an unknown character");
     }
+
     x++;
     if (x > game->width) {
       game->width = x;
     }
+
     if (y + 1 > game->height) {
       game->height = y + 1;
     }
@@ -134,17 +145,21 @@ bool game_load(Game *game, const char *level, const char **err) {
       if (game->tiles[row][col] == TILE_GOAL) {
         goals++;
       }
+
       if (game->boxes[row][col]) {
         game->box_count++;
       }
     }
   }
+
   if (game->box_count == 0) {
     return set_error(err, "level has no boxes");
   }
+
   if (goals != game->box_count) {
     return set_error(err, "number of boxes and goals differ");
   }
+
   return true;
 }
 
@@ -155,6 +170,7 @@ static void history_push(Game *game, Direction dir, bool pushed) {
     game->history_start = (game->history_start + 1) % GAME_MAX_HISTORY;
     game->history_len--;
   }
+
   int index = (game->history_start + game->history_len) % GAME_MAX_HISTORY;
   game->history[index] = entry;
   game->history_len++;
@@ -173,9 +189,11 @@ static MoveResult step(Game *game, Direction dir) {
   if (game->boxes[ny][nx]) {
     int bx = nx + DX[dir];
     int by = ny + DY[dir];
+
     if (is_wall(game, bx, by) || game->boxes[by][bx]) {
       return MOVE_BLOCKED;
     }
+
     game->boxes[ny][nx] = false;
     game->boxes[by][bx] = true;
     game->pushes++;
@@ -185,6 +203,7 @@ static MoveResult step(Game *game, Direction dir) {
   game->player_x = nx;
   game->player_y = ny;
   game->moves++;
+
   return pushed ? MOVE_PUSH : MOVE_STEP;
 }
 
@@ -193,6 +212,7 @@ MoveResult game_move(Game *game, Direction dir) {
   if (result != MOVE_BLOCKED) {
     history_push(game, dir, result == MOVE_PUSH);
   }
+
   return result;
 }
 
@@ -200,6 +220,7 @@ bool game_undo(Game *game) {
   if (game->history_len == 0) {
     return false;
   }
+
   game->history_len--;
   game->redo_len++;
   int index = (game->history_start + game->history_len) % GAME_MAX_HISTORY;
@@ -213,9 +234,11 @@ bool game_undo(Game *game) {
     game->boxes[y][x] = true;
     game->pushes--;
   }
+
   game->player_x = x - DX[dir];
   game->player_y = y - DY[dir];
   game->moves--;
+
   return true;
 }
 
@@ -223,14 +246,18 @@ bool game_redo(Game *game) {
   if (game->redo_len == 0) {
     return false;
   }
+
   int index = (game->history_start + game->history_len) % GAME_MAX_HISTORY;
   Direction dir = (Direction)(game->history[index] & HISTORY_DIR_MASK);
+
   if (step(game, dir) == MOVE_BLOCKED) {
     game->redo_len = 0;
     return false;
   }
+
   game->history_len++;
   game->redo_len--;
+
   return true;
 }
 
@@ -243,6 +270,7 @@ int game_boxes_on_goal(const Game *game) {
       }
     }
   }
+
   return count;
 }
 
@@ -254,13 +282,16 @@ Cell game_cell(const Game *game, int x, int y) {
   if (!in_bounds(game, x, y)) {
     return CELL_VOID;
   }
+
   bool goal = game->tiles[y][x] == TILE_GOAL;
   if (x == game->player_x && y == game->player_y) {
     return goal ? CELL_PLAYER_ON_GOAL : CELL_PLAYER;
   }
+
   if (game->boxes[y][x]) {
     return goal ? CELL_BOX_ON_GOAL : CELL_BOX;
   }
+
   switch (game->tiles[y][x]) {
   case TILE_WALL:
     return CELL_WALL;
@@ -302,20 +333,25 @@ static void reach(const Game *game, const bool *boxes, int sx, int sy,
   memset(from, FROM_NONE, CELLS);
   from[cell_index(sx, sy)] = FROM_START;
   queue[tail++] = cell_index(sx, sy);
+
   while (head < tail) {
     int pos = queue[head++];
     int x = pos % GAME_MAX_WIDTH;
     int y = pos / GAME_MAX_WIDTH;
+
     for (int d = 0; d < 4; d++) {
       int nx = x + DX[d];
       int ny = y + DY[d];
+
       if (is_wall(game, nx, ny) || boxes[cell_index(nx, ny)]) {
         continue;
       }
+
       int next = cell_index(nx, ny);
       if (from[next] != FROM_NONE) {
         continue;
       }
+
       from[next] = (signed char)d;
       queue[tail++] = next;
     }
@@ -327,19 +363,23 @@ static int trace(const signed char from[CELLS], int target, Direction *out,
   if (from[target] == FROM_NONE) {
     return -1;
   }
+
   int count = 0;
   for (int i = target; from[i] != FROM_START;
        i -= cell_step((Direction)from[i])) {
     count++;
   }
+
   if (count > max) {
     return -1;
   }
+
   int k = count;
   for (int i = target; from[i] != FROM_START;
        i -= cell_step((Direction)from[i])) {
     out[--k] = (Direction)from[i];
   }
+
   return count;
 }
 
@@ -347,8 +387,10 @@ int game_walk_path(const Game *game, int x, int y, Direction *out, int max) {
   if (is_wall(game, x, y) || game->boxes[y][x]) {
     return -1;
   }
+
   signed char from[CELLS];
   reach(game, &game->boxes[0][0], game->player_x, game->player_y, from);
+
   return trace(from, cell_index(x, y), out, max);
 }
 
@@ -358,13 +400,17 @@ int game_append_push(Game *game, int bx, int by, Direction dir, Direction *out,
   if (walk < 0 || walk >= max) {
     return -1;
   }
+
   for (int k = 0; k < walk; k++) {
     step(game, out[k]);
   }
+
   if (step(game, dir) != MOVE_PUSH) {
     return -1;
   }
+
   out[walk] = dir;
+
   return walk + 1;
 }
 
@@ -383,8 +429,9 @@ static int push_search(const Game *game, int bx, int by, int target,
   int px = game->player_x;
   int py = game->player_y;
 
-  memcpy(boxes, game->boxes, sizeof boxes);
+  memcpy(boxes, game->boxes, sizeof(boxes));
   boxes[by][bx] = false;
+
   for (int i = 0; i < NODES; i++) {
     parent[i] = NODE_UNSEEN;
   }
@@ -401,18 +448,23 @@ static int push_search(const Game *game, int bx, int by, int target,
       int tx = x + DX[d];
       int ty = y + DY[d];
       int behind = box - cell_step((Direction)d);
+
       if (from[behind] == FROM_NONE || is_wall(game, tx, ty) || boxes[ty][tx]) {
         continue;
       }
+
       int node = cell_index(tx, ty) * 4 + d;
       if (parent[node] != NODE_UNSEEN) {
         continue;
       }
+
       parent[node] = current;
       queue[tail++] = node;
+
       if (targets != NULL) {
         targets[ty][tx] = true;
       }
+
       if (cell_index(tx, ty) == target) {
         return node;
       }
@@ -421,6 +473,7 @@ static int push_search(const Game *game, int bx, int by, int target,
     if (head == tail) {
       return -1;
     }
+
     current = queue[head++];
     box = current / 4;
     int d = current % 4;
@@ -432,11 +485,14 @@ static int push_search(const Game *game, int bx, int by, int target,
 bool game_push_targets(const Game *game, int bx, int by, GameMask targets) {
   static int parent[NODES];
   memset(targets, 0, sizeof(GameMask));
+
   if (!in_bounds(game, bx, by) || !game->boxes[by][bx]) {
     return false;
   }
+
   push_search(game, bx, by, -1, parent, targets);
   targets[by][bx] = false;
+
   return true;
 }
 
@@ -451,29 +507,36 @@ int game_push_path(const Game *game, int bx, int by, int x, int y,
       !in_bounds(game, x, y)) {
     return -1;
   }
+
   if (bx == x && by == y) {
     return 0;
   }
+
   int node = push_search(game, bx, by, cell_index(x, y), parent, NULL);
   if (node < 0) {
     return -1;
   }
+
   for (int n = node; n != NODE_START; n = parent[n]) {
     pushes[count++] = (Direction)(n % 4);
   }
 
   sim = *game;
   int len = 0;
+
   for (int i = count - 1; i >= 0; i--) {
     Direction dir = pushes[i];
     int added = game_append_push(&sim, bx, by, dir, out + len, max - len);
+
     if (added < 0) {
       return -1;
     }
+
     len += added;
     bx += DX[dir];
     by += DY[dir];
   }
+
   return len;
 }
 
@@ -484,18 +547,24 @@ bool game_export(const Game *game, char *buf, size_t size) {
     while (end > 0 && game_cell(game, end - 1, y) == CELL_VOID) {
       end--;
     }
+
     for (int x = 0; x < end; x++) {
       static const char SYMBOLS[] = " # .$*@+";
       if (len + 1 >= size) {
         return false;
       }
+
       buf[len++] = SYMBOLS[game_cell(game, x, y)];
     }
+
     if (len + 1 >= size) {
       return false;
     }
+
     buf[len++] = '\n';
   }
+
   buf[len] = '\0';
+
   return true;
 }

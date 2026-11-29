@@ -50,20 +50,24 @@ static int reach(const Solver *s, const bool occupied[CELLS], int start,
   memset(seen, 0, CELLS);
   seen[start] = true;
   queue[tail++] = start;
+
   while (head < tail) {
     int pos = queue[head++];
     if (pos < min) {
       min = pos;
     }
+
     for (int d = 0; d < 4; d++) {
       int next = pos + STEP[d];
       if (s->wall[next] || occupied[next] || seen[next]) {
         continue;
       }
+
       seen[next] = true;
       queue[tail++] = next;
     }
   }
+
   return min;
 }
 
@@ -81,6 +85,7 @@ static void compute_distances(Solver *s) {
       queue[tail++] = i;
     }
   }
+
   while (head < tail) {
     int target = queue[head++];
     for (int d = 0; d < 4; d++) {
@@ -88,10 +93,12 @@ static void compute_distances(Solver *s) {
       if (s->wall[from] || s->dist[from] != NO_DIST) {
         continue;
       }
+
       int player = from - STEP[d];
       if (player < 0 || player >= CELLS || s->wall[player]) {
         continue;
       }
+
       s->dist[from] = (uint16_t)(s->dist[target] + 1);
       queue[tail++] = from;
     }
@@ -108,26 +115,31 @@ static bool square_deadlock(const Solver *s, const bool occupied[CELLS],
                             int cell) {
   static const int SIDE[2] = {-1, 1};
   static const int ROW[2] = {-W, W};
+
   for (int a = 0; a < 2; a++) {
     for (int b = 0; b < 2; b++) {
       int square[4] = {cell, cell + SIDE[a], cell + ROW[b],
                        cell + SIDE[a] + ROW[b]};
       bool all_blocked = true;
       bool stuck_box = false;
+
       for (int k = 0; k < 4; k++) {
         if (!blocked(s, occupied, square[k])) {
           all_blocked = false;
           break;
         }
+
         if (occupied[square[k]] && !s->goal[square[k]]) {
           stuck_box = true;
         }
       }
+
       if (all_blocked && stuck_box) {
         return true;
       }
     }
   }
+
   return false;
 }
 
@@ -141,7 +153,9 @@ static size_t hash_state(const Solver *s, const uint16_t *boxes,
   for (int i = 0; i < s->box_count; i++) {
     h = (h ^ boxes[i]) * 1099511628211u;
   }
+
   h = (h ^ player) * 1099511628211u;
+
   return (size_t)(h ^ (h >> 29));
 }
 
@@ -150,8 +164,9 @@ static size_t hash_state(const Solver *s, const uint16_t *boxes,
    reached. */
 static int intern(Solver *s, const uint16_t *boxes, uint16_t player,
                   bool *added) {
-  size_t size = (size_t)s->box_count * sizeof boxes[0];
+  size_t size = (size_t)s->box_count * sizeof(boxes[0]);
   size_t slot = hash_state(s, boxes, player) & s->mask;
+
   *added = false;
   while (s->table[slot] != 0) {
     int node = s->table[slot] - 1;
@@ -159,15 +174,19 @@ static int intern(Solver *s, const uint16_t *boxes, uint16_t player,
         memcmp(node_boxes(s, node), boxes, size) == 0) {
       return node;
     }
+
     slot = (slot + 1) & s->mask;
   }
+
   if (s->count == s->limit) {
     return -1;
   }
+
   int node = s->count++;
   memcpy(node_boxes(s, node), boxes, size);
   s->player[node] = player;
   s->table[slot] = node + 1;
+
   *added = true;
   return node;
 }
@@ -179,10 +198,12 @@ static void heap_push(Solver *s, int node, int key) {
     if (s->heap_key[up] <= key) {
       break;
     }
+
     s->heap[i] = s->heap[up];
     s->heap_key[i] = s->heap_key[up];
     i = up;
   }
+
   s->heap[i] = node;
   s->heap_key[i] = key;
 }
@@ -192,24 +213,30 @@ static int heap_pop(Solver *s) {
   int node = s->heap[--s->heap_len];
   int key = s->heap_key[s->heap_len];
   int i = 0;
+
   for (;;) {
     int child = 2 * i + 1;
     if (child >= s->heap_len) {
       break;
     }
+
     if (child + 1 < s->heap_len &&
         s->heap_key[child + 1] < s->heap_key[child]) {
       child++;
     }
+
     if (key <= s->heap_key[child]) {
       break;
     }
+
     s->heap[i] = s->heap[child];
     s->heap_key[i] = s->heap_key[child];
     i = child;
   }
+
   s->heap[i] = node;
   s->heap_key[i] = key;
+
   return top;
 }
 
@@ -220,6 +247,7 @@ static int heuristic(const Solver *s, const uint16_t *boxes, int count) {
   for (int i = 0; i < count; i++) {
     total += s->dist[boxes[i]];
   }
+
   return total;
 }
 
@@ -227,10 +255,12 @@ static void sort_boxes(uint16_t *boxes, int count) {
   for (int i = 1; i < count; i++) {
     uint16_t value = boxes[i];
     int j = i - 1;
+
     while (j >= 0 && boxes[j] > value) {
       boxes[j + 1] = boxes[j];
       j--;
     }
+
     boxes[j + 1] = value;
   }
 }
@@ -245,15 +275,18 @@ static bool solver_init(Solver *s, const Game *game, int node_limit) {
                            cell == CELL_PLAYER_ON_GOAL;
     }
   }
+
   compute_distances(s);
 
   size_t per_node = (size_t)s->box_count * sizeof(uint16_t) + 32;
   size_t max_nodes = MAX_STATE_BYTES / per_node;
   s->limit = node_limit < (int)max_nodes ? node_limit : (int)max_nodes;
   size_t table_size = 1;
+
   while (table_size < (size_t)s->limit * 2) {
     table_size *= 2;
   }
+
   s->mask = table_size - 1;
 
   size_t n = (size_t)s->limit;
@@ -266,6 +299,7 @@ static bool solver_init(Solver *s, const Game *game, int node_limit) {
   s->heap = malloc(n * sizeof(int));
   s->heap_key = malloc(n * sizeof(int));
   s->table = calloc(table_size, sizeof(int));
+
   return s->boxes != NULL && s->player != NULL && s->parent != NULL &&
          s->push_from != NULL && s->push_dir != NULL && s->cost != NULL &&
          s->heap != NULL && s->heap_key != NULL && s->table != NULL;
@@ -293,7 +327,7 @@ static int search(Solver *s, const Game *game) {
   int n = 0;
   bool added = false;
 
-  memset(occupied, 0, sizeof occupied);
+  memset(occupied, 0, sizeof(occupied));
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
       if (game->boxes[y][x]) {
@@ -302,34 +336,42 @@ static int search(Solver *s, const Game *game) {
       }
     }
   }
+
   if (n != s->box_count) {
     return -1;
   }
+
   for (int i = 0; i < n; i++) {
     if (s->dist[boxes[i]] == NO_DIST) {
       return -1;
     }
   }
+
   int start = game->player_y * W + game->player_x;
   uint16_t player = (uint16_t)reach(s, occupied, start, seen);
   int root = intern(s, boxes, player, &added);
+
   if (root < 0) {
     return -1;
   }
+
   s->parent[root] = -1;
   s->cost[root] = 0;
   heap_push(s, root, heuristic(s, boxes, n));
 
   while (s->heap_len > 0) {
     int node = heap_pop(s);
-    memcpy(boxes, node_boxes(s, node), (size_t)n * sizeof boxes[0]);
+    memcpy(boxes, node_boxes(s, node), (size_t)n * sizeof(boxes[0]));
+
     if (heuristic(s, boxes, n) == 0) {
       return node;
     }
-    memset(occupied, 0, sizeof occupied);
+
+    memset(occupied, 0, sizeof(occupied));
     for (int i = 0; i < n; i++) {
       occupied[boxes[i]] = true;
     }
+
     reach(s, occupied, s->player[node], seen);
 
     for (int i = 0; i < n; i++) {
@@ -340,18 +382,22 @@ static int search(Solver *s, const Game *game) {
             s->dist[target] == NO_DIST) {
           continue;
         }
+
         occupied[box] = false;
         occupied[target] = true;
+
         if (!square_deadlock(s, occupied, target)) {
           static bool region[CELLS];
-          memcpy(next, boxes, (size_t)n * sizeof next[0]);
+          memcpy(next, boxes, (size_t)n * sizeof(next[0]));
           next[i] = (uint16_t)target;
           sort_boxes(next, n);
           player = (uint16_t)reach(s, occupied, box, region);
           int child = intern(s, next, player, &added);
+
           if (child < 0) {
             return -1;
           }
+
           if (added) {
             s->parent[child] = node;
             s->push_from[child] = (uint16_t)box;
@@ -361,11 +407,13 @@ static int search(Solver *s, const Game *game) {
             heap_push(s, child, s->cost[child] + HEURISTIC_WEIGHT * h);
           }
         }
+
         occupied[target] = false;
         occupied[box] = true;
       }
     }
   }
+
   return -1;
 }
 
@@ -374,19 +422,23 @@ static int expand_moves(const Solver *s, const Game *game, int node,
                         Direction *out, int max) {
   static Game sim;
   int pushes = s->cost[node];
+
   if (pushes <= 0) {
     return 0;
   }
+
   int *chain = malloc((size_t)pushes * sizeof(int));
   if (chain == NULL) {
     return -1;
   }
+
   for (int k = pushes - 1, i = node; k >= 0; k--, i = s->parent[i]) {
     chain[k] = i;
   }
 
   sim = *game;
   int len = 0;
+
   for (int k = 0; k < pushes; k++) {
     int box = s->push_from[chain[k]];
     Direction dir = (Direction)s->push_dir[chain[k]];
@@ -396,9 +448,12 @@ static int expand_moves(const Solver *s, const Game *game, int node,
       len = -1;
       break;
     }
+
     len += added;
   }
+
   free(chain);
+
   return len;
 }
 
@@ -406,13 +461,16 @@ int solver_solve(const Game *game, Direction *out, int max, int node_limit) {
   if (game_is_solved(game)) {
     return 0;
   }
+
   if (game->box_count > MAX_BOXES || node_limit <= 0) {
     return -1;
   }
-  Solver *s = calloc(1, sizeof *s);
+
+  Solver *s = calloc(1, sizeof(*s));
   if (s == NULL) {
     return -1;
   }
+
   int result = -1;
   if (solver_init(s, game, node_limit)) {
     int node = search(s, game);
@@ -420,6 +478,8 @@ int solver_solve(const Game *game, Direction *out, int max, int node_limit) {
       result = expand_moves(s, game, node, out, max);
     }
   }
+
   solver_free(s);
+
   return result;
 }

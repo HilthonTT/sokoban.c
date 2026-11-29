@@ -71,9 +71,11 @@ static void button(const char *path, const char *label, Color ink,
   Vector2 m = measure(display, label, size, sp);
   float x = r.x + (r.width - m.x) / 2.0f;
   float y = r.y + (r.height - 4.0f - size) / 2.0f;
+
   if (ink.r > 200) { /* white label on a coloured button gets a drop shadow */
     text(display, label, x, y + 2, size, sp, ColorAlpha(BLACK, 0.25f));
   }
+
   text(display, label, x, y, size, sp, ink);
 }
 
@@ -88,13 +90,14 @@ static void board(float x0, float y0) {
       "########",
   };
   /* clang-format on */
-  int nrows = (int)(sizeof rows / sizeof rows[0]);
+  int nrows = (int)(sizeof(rows) / sizeof(rows[0]));
 
   /* Floor under the interior, then wall shadows, then walls and objects. */
   for (int y = 0; y < nrows; y++) {
     for (int x = 0; rows[y][x] != '\0'; x++) {
       char c = rows[y][x];
       Rectangle r = {x0 + x * TILE, y0 + y * TILE, TILE, TILE};
+
       if (c != '#' && c != ' ') {
         sprite(c == '.' || c == '*' ? SPRITE_GOAL_FLOOR : SPRITE_FLOOR, r);
       } else if (c == ' ' && x > 0 && y > 0 && y < nrows - 1 &&
@@ -103,6 +106,7 @@ static void board(float x0, float y0) {
       }
     }
   }
+
   for (int y = 0; y < nrows; y++) {
     for (int x = 0; rows[y][x] != '\0'; x++) {
       if (rows[y][x] == '#') {
@@ -111,12 +115,14 @@ static void board(float x0, float y0) {
       }
     }
   }
+
   for (int y = 0; y < nrows; y++) {
     for (int x = 0; rows[y][x] != '\0'; x++) {
       char c = rows[y][x];
       float px = x0 + x * TILE;
       float py = y0 + y * TILE;
       Rectangle r = {px, py, TILE, TILE};
+
       if (c == '#') {
         sprite(SPRITE_WALL, r);
       } else if (c == '.') {
@@ -210,11 +216,14 @@ int main(int argc, char **argv) {
     UnloadImage(icon);
     UnloadImage(sheet);
   }
+
   CloseWindow();
   if (!ok) {
     fprintf(stderr, "failed to write %s\n", out);
     return 1;
   }
+
   printf("wrote %s\n", out);
+
   return 0;
 }

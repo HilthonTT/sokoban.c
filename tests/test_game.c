@@ -161,27 +161,32 @@ static void test_history_overflow(void) {
   for (int i = 0; i < GAME_MAX_HISTORY + 10; i++) {
     game_move(&game, i % 2 == 0 ? DIR_RIGHT : DIR_LEFT);
   }
+
   int undone = 0;
   while (game_undo(&game)) {
     undone++;
   }
+
   EXPECT_EQ(undone, GAME_MAX_HISTORY);
 }
 
 static void test_builtin_levels_solvable(void) {
   int count = levels_count();
-  EXPECT_EQ(count, (int)(sizeof SOLUTIONS / sizeof SOLUTIONS[0]));
+  EXPECT_EQ(count, (int)(sizeof(SOLUTIONS) / sizeof(SOLUTIONS[0])));
   EXPECT(levels_get(-1) == NULL);
   EXPECT(levels_get(count) == NULL);
+
   for (int i = 0; i < count && SOLUTIONS[i] != NULL; i++) {
     const char *err = NULL;
     EXPECT(game_load(&game, levels_get(i), &err));
     int pushes = 0;
+
     for (const char *c = SOLUTIONS[i]; *c != '\0'; c++) {
       MoveResult r = game_move(&game, letter_to_dir(*c));
       EXPECT_EQ(r, isupper((unsigned char)*c) ? MOVE_PUSH : MOVE_STEP);
       pushes += isupper((unsigned char)*c) ? 1 : 0;
     }
+
     EXPECT(game_is_solved(&game));
     EXPECT_EQ(game.pushes, pushes);
   }
@@ -212,9 +217,11 @@ static void test_walk_path(void) {
       game_load(&game, "#######\n#@ #  #\n#  $ .#\n#     #\n#######\n", NULL));
   int len = game_walk_path(&game, 4, 1, path, 64);
   EXPECT_EQ(len, 7);
+
   for (int i = 0; i < len; i++) {
     EXPECT_EQ(game_move(&game, path[i]), MOVE_STEP);
   }
+
   EXPECT_EQ(game.player_x, 4);
   EXPECT_EQ(game.player_y, 1);
   EXPECT_EQ(game_walk_path(&game, 3, 2, path, 64), -1);
@@ -238,9 +245,11 @@ static void test_push_targets_and_path(void) {
 
   int len = game_push_path(&game, 2, 2, 5, 3, path, 256);
   EXPECT(len > 0);
+
   for (int i = 0; i < len; i++) {
     EXPECT(game_move(&game, path[i]) != MOVE_BLOCKED);
   }
+
   EXPECT(game_is_solved(&game));
   EXPECT_EQ(game_push_path(&game, 5, 3, 1, 1, path, 256), -1);
 }
@@ -262,15 +271,17 @@ static void test_export_round_trip(void) {
   char buf[256];
   EXPECT(game_load(&game, levels_get(1), NULL));
   game_move(&game, DIR_UP);
-  EXPECT(game_export(&game, buf, sizeof buf));
+  EXPECT(game_export(&game, buf, sizeof(buf)));
   EXPECT(game_load(&copy, buf, NULL));
   EXPECT_EQ(copy.player_x, game.player_x);
   EXPECT_EQ(copy.player_y, game.player_y);
+
   for (int y = 0; y < game.height; y++) {
     for (int x = 0; x < game.width; x++) {
       EXPECT_EQ(game_cell(&copy, x, y), game_cell(&game, x, y));
     }
   }
+
   EXPECT(!game_export(&game, buf, 8));
 }
 
@@ -288,5 +299,6 @@ int main(void) {
   RUN_TEST(test_push_targets_and_path);
   RUN_TEST(test_append_push);
   RUN_TEST(test_export_round_trip);
+
   return TEST_REPORT();
 }

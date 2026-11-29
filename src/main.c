@@ -24,7 +24,7 @@ enum {
 static const float MESSAGE_DURATION = 2.5f;
 
 void app_message(App *app, const char *text) {
-  snprintf(app->message, sizeof app->message, "%s", text);
+  snprintf(app->message, sizeof(app->message), "%s", text);
   app->message_time = MESSAGE_DURATION;
 }
 
@@ -37,6 +37,7 @@ void app_show(App *app, Screen screen) {
 void app_open_overlay(App *app, Overlay overlay) {
   app->overlay = overlay;
   app->focus = 0;
+
   if (overlay == OVERLAY_PAUSE) {
     play_stop(app);
   }
@@ -45,13 +46,16 @@ void app_open_overlay(App *app, Overlay overlay) {
 void app_import(App *app, const char *text, const char *name) {
   int first = -1;
   int added = levels_import(text, name, &first);
+
   if (first < 0) {
     ui_play(SFX_ERROR);
     app_message(app, "No levels found");
     return;
   }
+
   play_load_level(app, first);
   app_show(app, SCREEN_PLAY);
+
   if (added == 0) {
     app_message(app, "Those levels are already loaded");
   } else {
@@ -73,17 +77,21 @@ bool app_nav(App *app, int count) {
              key_hit(KEY_A)) {
     focus = focus <= 0 ? count - 1 : focus - 1;
   }
+
   if (focus != app->focus) {
     app->focus = focus;
     ui_play(SFX_FOCUS);
   }
+
   if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER) ||
       IsKeyPressed(KEY_SPACE)) {
     if (app->focus < 0) {
       app->focus = 0;
     }
+
     return true;
   }
+
   return false;
 }
 
@@ -96,9 +104,11 @@ static void import_dropped_files(App *app) {
       app_message(app, "Could not read that file");
       continue;
     }
+
     app_import(app, text, GetFileNameWithoutExt(files.paths[i]));
     free(text);
   }
+
   UnloadDroppedFiles(files);
 }
 
@@ -106,16 +116,19 @@ static void update_global(App *app) {
   if (IsKeyPressed(KEY_F11)) {
     ToggleBorderlessWindowed();
   }
+
   bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
   if (IsKeyPressed(KEY_M) && !ctrl) {
     ui_set_sound(!ui_sound_enabled());
     ui_play(SFX_TOGGLE);
     app_message(app, ui_sound_enabled() ? "Sound on" : "Sound off");
   }
+
   if (ctrl && IsKeyPressed(KEY_V) && app->screen != SCREEN_PLAY &&
       app->overlay == OVERLAY_NONE) {
     app_import(app, GetClipboardText(), "Clipboard");
   }
+
   if (IsFileDropped()) {
     import_dropped_files(app);
   }
@@ -147,8 +160,10 @@ static void frame(App *app, float dt) {
   if (app->message_time > 0.0f) {
     app->message_time -= dt;
   }
+
   Overlay overlay = app->overlay;
   bool interactive = overlay == OVERLAY_NONE;
+
   if (interactive) {
     update_global(app);
   }
@@ -157,11 +172,13 @@ static void frame(App *app, float dt) {
   ClearBackground(UI_BG_BOTTOM);
   Screen screen = app->screen;
   draw_screen(app, dt, interactive);
+
   if (app->screen != screen) {
     /* The screen changed part way through drawing; draw the new one so the
        frame is not left half-drawn. */
     draw_screen(app, 0.0f, false);
   }
+
   ui_set_input(true);
   if (app->screen != SCREEN_PLAY && app->message_time > 0.0f) {
     /* Screens other than play show messages at the bottom too. */
@@ -173,6 +190,7 @@ static void frame(App *app, float dt) {
     ui_text_centered(app->message, (float)GetScreenWidth() / 2.0f, r.y + 10.0f,
                      TEXT_BODY, FONT_BODY, ColorAlpha(UI_WHITE, alpha));
   }
+
   if (overlay != OVERLAY_NONE && app->overlay == overlay) {
     if (overlay == OVERLAY_PAUSE) {
       pause_overlay(app);
@@ -205,6 +223,7 @@ int main(int argc, char **argv) {
   int args = argc;
 #ifdef SOKOBANI_CAPTURE
   const char *script = NULL;
+
   if (argc >= 3 && strcmp(argv[1], "--capture") == 0) {
     script = argv[2];
     argv += 2;
@@ -215,18 +234,22 @@ int main(int argc, char **argv) {
     usage(stderr);
     return EXIT_FAILURE;
   }
+
   if (args == 2) {
     if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
       usage(stdout);
       return EXIT_SUCCESS;
     }
+
     char *end = NULL;
     long n = strtol(argv[1], &end, 10);
+
     if (end != argv[1] && *end == '\0') {
       if (n < 1 || n > levels_count()) {
         usage(stderr);
         return EXIT_FAILURE;
       }
+
       level = (int)n - 1;
     } else {
       import_path = argv[1];
@@ -246,6 +269,7 @@ int main(int argc, char **argv) {
     play_load_level(&app, level);
     app_show(&app, SCREEN_PLAY);
   }
+
   if (import_path != NULL) {
     /* Not regular_only, so a pipe such as <(cmd) can be played. */
     char *text = textfile_read(import_path, TEXTFILE_MAX, false);
@@ -255,6 +279,7 @@ int main(int argc, char **argv) {
       CloseWindow();
       return EXIT_FAILURE;
     }
+
     app_import(&app, text, GetFileNameWithoutExt(import_path));
     free(text);
   }
@@ -279,5 +304,6 @@ int main(int argc, char **argv) {
   ui_unload();
   CloseWindow();
   levels_free();
+
   return EXIT_SUCCESS;
 }

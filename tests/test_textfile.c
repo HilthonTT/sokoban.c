@@ -25,11 +25,11 @@ static void test_reads_whole_file(void) {
 static void test_rejects_large_file(void) {
   const char *path = "textfile_test.tmp";
   static char big[200001];
-  memset(big, '#', sizeof big - 1);
+  memset(big, '#', sizeof(big) - 1);
   write_file(path, big);
   EXPECT(textfile_read(path, 1000, true) == NULL);
-  char *text = textfile_read(path, sizeof big, true);
-  EXPECT(text != NULL && strlen(text) == sizeof big - 1);
+  char *text = textfile_read(path, sizeof(big), true);
+  EXPECT(text != NULL && strlen(text) == sizeof(big) - 1);
   free(text);
   remove(path);
 }
@@ -48,5 +48,6 @@ int main(void) {
   RUN_TEST(test_rejects_large_file);
   RUN_TEST(test_missing_file);
   RUN_TEST(test_rejects_directory);
+
   return TEST_REPORT();
 }

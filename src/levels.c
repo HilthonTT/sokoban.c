@@ -300,7 +300,7 @@ static const char *const LEVELS[] = {
     "  ##########\n",
 };
 
-enum { BUILTIN_COUNT = sizeof LEVELS / sizeof LEVELS[0] };
+enum { BUILTIN_COUNT = sizeof(LEVELS) / sizeof(LEVELS[0]) };
 
 enum { BOARD_BUF = (GAME_MAX_WIDTH + 1) * GAME_MAX_HEIGHT + 1 };
 
@@ -333,9 +333,11 @@ const char *levels_get(int index) {
   if (index < 0 || index >= levels_count()) {
     return NULL;
   }
+
   if (index < BUILTIN_COUNT) {
     return LEVELS[index];
   }
+
   return imported[index - BUILTIN_COUNT].board;
 }
 
@@ -343,6 +345,7 @@ const char *levels_title(int index) {
   if (index < BUILTIN_COUNT || index >= levels_count()) {
     return NULL;
   }
+
   return imported[index - BUILTIN_COUNT].title;
 }
 
@@ -350,6 +353,7 @@ int levels_pack(int index) {
   if (index < BUILTIN_COUNT || index >= levels_count()) {
     return 0;
   }
+
   return imported[index - BUILTIN_COUNT].pack;
 }
 
@@ -375,8 +379,10 @@ static bool is_board_line(const char *line, size_t len) {
     if (strchr("#@+$*.-_ ", line[i]) == NULL) {
       return false;
     }
+
     wall = wall || line[i] == '#';
   }
+
   return wall;
 }
 
@@ -386,6 +392,7 @@ static int find(const char *level) {
       return i;
     }
   }
+
   return -1;
 }
 
@@ -395,6 +402,7 @@ static char *copy_string(const char *text, size_t len) {
     memcpy(copy, text, len);
     copy[len] = '\0';
   }
+
   return copy;
 }
 
@@ -407,13 +415,16 @@ static int open_pack(const char *name) {
       last->first + last->count == levels_count()) {
     return pack_count - 1;
   }
+
   if (pack_count >= LEVELS_PACK_MAX) {
     return -1;
   }
+
   Pack *pack = &packs[pack_count];
-  snprintf(pack->name, sizeof pack->name, "%s", name);
+  snprintf(pack->name, sizeof(pack->name), "%s", name);
   pack->first = levels_count();
   pack->count = 0;
+
   return pack_count++;
 }
 
@@ -433,37 +444,46 @@ static void add_level(ImportState *state, const char *buf, const char *title,
   if (!game_load(&game, buf, NULL)) {
     return;
   }
+
   if (state->dry) {
     state->added++;
     return;
   }
+
   int existing = find(buf);
   if (existing >= 0) {
     if (state->first < 0) {
       state->first = existing;
     }
+
     return;
   }
+
   if (levels_count() >= LEVELS_MAX) {
     return;
   }
+
   if (state->pack < 0) {
     state->pack = open_pack(state->pack_name);
     if (state->pack < 0) {
       return;
     }
   }
+
   Imported *level = &imported[imported_count];
   level->board = copy_string(buf, strlen(buf));
   level->title = title_len > 0 ? copy_string(title, title_len) : NULL;
+
   if (level->board == NULL) {
     free(level->title);
     return;
   }
+
   level->pack = state->pack;
   if (state->first < 0) {
     state->first = levels_count();
   }
+
   imported_count++;
   packs[state->pack].count++;
   state->added++;
@@ -474,11 +494,13 @@ static bool starts_with(const char *line, size_t len, const char *prefix) {
   if (len < n) {
     return false;
   }
+
   for (size_t i = 0; i < n; i++) {
     if (tolower((unsigned char)line[i]) != prefix[i]) {
       return false;
     }
   }
+
   return true;
 }
 
@@ -495,13 +517,16 @@ static size_t title_of(const char *line, size_t len, bool comments,
   } else {
     return 0;
   }
+
   while (skip < len && line[skip] == ' ') {
     skip++;
   }
+
   size_t n = len - skip;
   if (n >= LEVELS_NAME_MAX) {
     n = LEVELS_NAME_MAX - 1;
   }
+
   *start = line + skip;
   return n;
 }
@@ -511,15 +536,18 @@ static size_t title_of(const char *line, size_t len, bool comments,
 static bool titles_follow(const char *text) {
   bool board = false;
   const char *line = text;
+
   for (;;) {
     size_t len = strcspn(line, "\r\n");
     if (starts_with(line, len, "title:")) {
       return board;
     }
+
     board = board || is_board_line(line, len);
     if (line[len] == '\0') {
       return false;
     }
+
     line += len + 1;
   }
 }
@@ -530,12 +558,14 @@ int levels_import(const char *text, const char *pack_name, int *first) {
   ImportState state = {pack_name != NULL ? pack_name : "Imported", false, -1,
                        -1, 0};
   int added = import_text(text, &state);
+
   *first = state.first;
   return added;
 }
 
 int levels_count_text(const char *text) {
   ImportState state = {"", true, -1, -1, 0};
+
   return import_text(text, &state);
 }
 
@@ -549,18 +579,22 @@ static int import_text(const char *text, ImportState *state) {
   if (text == NULL) {
     return 0;
   }
+
   bool follow = titles_follow(text);
   /* With titles after the boards, the finished board waits in buf until the
      next board starts or the text ends. */
   bool waiting = false;
   const char *line = text;
+
   for (;;) {
     size_t line_len = strcspn(line, "\n");
     size_t trimmed = line_len;
+
     while (trimmed > 0 &&
            (line[trimmed - 1] == '\r' || line[trimmed - 1] == ' ')) {
       trimmed--;
     }
+
     if (is_board_line(line, trimmed)) {
       if (waiting) {
         add_level(state, buf, title, title_len);
@@ -568,8 +602,9 @@ static int import_text(const char *text, ImportState *state) {
         len = 0;
         title_len = 0;
       }
+
       /* Room for the line, its newline and the final terminator. */
-      if (trimmed + 2 > sizeof buf - len) {
+      if (trimmed + 2 > sizeof(buf) - len) {
         overflow = true;
       } else {
         memcpy(buf + len, line, trimmed);
@@ -590,24 +625,31 @@ static int import_text(const char *text, ImportState *state) {
           len = 0;
           title_len = 0;
         }
+
         overflow = false;
       }
+
       const char *start = NULL;
       size_t n = title_of(line, trimmed, !follow, &start);
+
       if (n > 0 && (title_len == 0 || !follow)) {
         title = start;
         title_len = n;
       }
     }
+
     if (line[line_len] == '\0') {
       break;
     }
+
     line += line_len + 1;
   }
+
   if (len > 0 && !overflow) {
     buf[len] = '\0';
     add_level(state, buf, title, title_len);
   }
+
   return state->added;
 }
 
@@ -616,6 +658,7 @@ void levels_free(void) {
     free(imported[i].board);
     free(imported[i].title);
   }
+
   imported_count = 0;
   pack_count = 1;
 }

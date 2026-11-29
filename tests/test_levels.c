@@ -101,5 +101,6 @@ int main(void) {
   RUN_TEST(test_comment_titles);
   RUN_TEST(test_packs);
   levels_free();
+
   return TEST_REPORT();
 }

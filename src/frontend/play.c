@@ -115,10 +115,12 @@ static bool cell_at(const App *app, const Board *board, Vector2 point, int *x,
                     int *y) {
   float fx = floorf((point.x - board->x) / board->tile);
   float fy = floorf((point.y - board->y) / board->tile);
+
   if (fx < 0.0f || fy < 0.0f || fx >= (float)app->game.width ||
       fy >= (float)app->game.height) {
     return false;
   }
+
   *x = (int)fx;
   *y = (int)fy;
   return true;
@@ -165,6 +167,7 @@ static void draw_player(const App *app, const Board *board, Vector2 cell,
   if (app->anim.active) {
     frame = 1 + app->game.moves % 2;
   }
+
   Rectangle src = SPRITE_PLAYER[app->facing][frame];
   float scale = board->tile / 64.0f;
   float w = src.width * scale;
@@ -178,11 +181,13 @@ static void draw_player(const App *app, const Board *board, Vector2 cell,
 static void draw_targets(const App *app, const Board *board, float time) {
   const Game *game = &app->game;
   float pulse = 0.5f + 0.5f * sinf(time * 5.0f);
+
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
       if (!app->targets[y][x]) {
         continue;
       }
+
       Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.1f);
       float radius = board->tile * 0.14f;
       ui_fill_rounded(r, radius,
@@ -208,16 +213,20 @@ static bool hover_cell(const App *app, const Board *board, int *x, int *y) {
   if (ui_mouse_on_widget() || !cell_at(app, board, GetMousePosition(), x, y)) {
     return false;
   }
+
   Cell cell = game_cell(&app->game, *x, *y);
+
   return cell != CELL_VOID && cell != CELL_WALL;
 }
 
 static void draw_hover(const App *app, const Board *board) {
   int x = 0;
   int y = 0;
+
   if (!hover_cell(app, board, &x, &y)) {
     return;
   }
+
   Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.05f);
   ui_stroke_rounded(r, board->tile * 0.14f, fmaxf(1.5f, board->tile * 0.03f),
                     ColorAlpha(WHITE, 0.45f));
@@ -235,6 +244,7 @@ static void draw_board(const App *app, const Board *board, float time,
       if (cell == CELL_VOID || cell == CELL_WALL) {
         continue;
       }
+
       if (is_goal_cell(cell)) {
         draw_goal(board, x, y, time);
       } else {
@@ -246,6 +256,7 @@ static void draw_board(const App *app, const Board *board, float time,
   if (app->selected) {
     draw_targets(app, board, time);
   }
+
   if (interactive) {
     draw_hover(app, board);
   }
@@ -268,15 +279,18 @@ static void draw_board(const App *app, const Board *board, float time,
       if (cell == CELL_WALL) {
         draw_sprite(SPRITE_WALL, cell_rect(board, cell_vec(x, y), 0.0f));
       }
+
       if (!is_box_cell(cell)) {
         continue;
       }
+
       Vector2 pos = cell_vec(x, y);
       bool moving = app->anim.active && app->anim.pushed &&
                     x == app->anim.box_x && y == app->anim.box_y;
       if (moving) {
         pos = lerp2(app->anim.box_from, pos, k);
       }
+
       bool done = cell == CELL_BOX_ON_GOAL && !moving;
       draw_sprite(done ? SPRITE_BOX_DONE : SPRITE_BOX,
                   cell_rect(board, pos, 0.0f));
@@ -289,10 +303,12 @@ static void draw_board(const App *app, const Board *board, float time,
 
   Vector2 player = cell_vec(game->player_x, game->player_y);
   float bob = 0.0f;
+
   if (app->anim.active) {
     player = lerp2(app->anim.player_from, player, k);
     bob = sinf(k * PI);
   }
+
   draw_player(app, board, player, bob);
 }
 
@@ -330,6 +346,7 @@ void play_load_level(App *app, int level) {
     CloseWindow();
     exit(EXIT_FAILURE);
   }
+
   app->level = level;
   app->pack = levels_pack(level);
   app->started = true;
@@ -339,7 +356,7 @@ void play_load_level(App *app, int level) {
   app->zoom = 1.0f;
   app->pan = (Vector2){0.0f, 0.0f};
   app->focus = -1;
-  memset(&app->anim, 0, sizeof app->anim);
+  memset(&app->anim, 0, sizeof(app->anim));
   play_stop(app);
 }
 
@@ -347,6 +364,7 @@ void play_restart(App *app) {
   if (app->game.moves > 0) {
     ui_play(SFX_UNDO);
   }
+
   play_load_level(app, app->level);
 }
 
@@ -356,6 +374,7 @@ static bool all_solved(const App *app) {
       return false;
     }
   }
+
   return true;
 }
 
@@ -368,6 +387,7 @@ static void step_level(App *app, int delta, bool unsolved_only) {
       return;
     }
   }
+
   app_message(app, "Every level is solved");
 }
 
@@ -385,6 +405,7 @@ static bool read_direction(Direction *dir) {
   if (ctrl_down()) {
     return false;
   }
+
   for (int d = 0; d < 4; d++) {
     for (int k = 0; k < 3; k++) {
       if (key_hit(KEYS[d][k])) {
@@ -393,6 +414,7 @@ static bool read_direction(Direction *dir) {
       }
     }
   }
+
   return false;
 }
 
@@ -405,26 +427,32 @@ static bool try_move(App *app, Direction dir, float duration) {
   if (result == MOVE_BLOCKED) {
     return false;
   }
+
   int dx = game->player_x - (int)from.x;
   int dy = game->player_y - (int)from.y;
+
   if (result == MOVE_PUSH) {
     Cell box = game_cell(game, game->player_x + dx, game->player_y + dy);
     ui_play(box == CELL_BOX_ON_GOAL ? SFX_GOAL : SFX_PUSH);
   }
+
   if (app->instant) {
     app->anim.active = false;
     return true;
   }
+
   app->anim.active = true;
   app->anim.t = 0.0f;
   app->anim.duration = duration;
   app->anim.player_from = from;
   app->anim.pushed = result == MOVE_PUSH;
+
   if (app->anim.pushed) {
     app->anim.box_x = game->player_x + dx;
     app->anim.box_y = game->player_y + dy;
     app->anim.box_from = cell_vec(game->player_x, game->player_y);
   }
+
   return true;
 }
 
@@ -440,10 +468,12 @@ static void run_queue(App *app) {
       clear_queue(app);
       return;
     }
+
     if (!app->instant) {
       break;
     }
   }
+
   if (!queue_running(app)) {
     app->auto_solving = false;
   }
@@ -458,6 +488,7 @@ static void run_solver(App *app) {
     app_message(app, "No solution found from this position");
     return;
   }
+
   start_queue(app, len);
   app->auto_solving = true;
   app_message(app, TextFormat("Playing solution: %d moves", len));
@@ -469,9 +500,11 @@ static void toggle_solver(App *app) {
     app_message(app, "Solution stopped");
     return;
   }
+
   if (game_is_solved(&app->game)) {
     return;
   }
+
   clear_selection(app);
   clear_queue(app);
   app->solve_pending = true;
@@ -504,31 +537,38 @@ static void handle_click(App *app, int x, int y) {
     start_queue(app, len);
     return;
   }
+
   if (is_box_cell(cell)) {
     bool same = app->selected && app->sel_x == x && app->sel_y == y;
     clear_selection(app);
     clear_queue(app);
+
     if (same) {
       return;
     }
+
     game_push_targets(game, x, y, app->targets);
     bool movable = false;
+
     for (int ty = 0; ty < game->height && !movable; ty++) {
       for (int tx = 0; tx < game->width && !movable; tx++) {
         movable = app->targets[ty][tx];
       }
     }
+
     if (!movable) {
       ui_play(SFX_ERROR);
       app_message(app, "That box can't be moved right now");
       return;
     }
+
     ui_play(SFX_FOCUS);
     app->selected = true;
     app->sel_x = x;
     app->sel_y = y;
     return;
   }
+
   clear_selection(app);
   if (cell == CELL_FLOOR || cell == CELL_GOAL) {
     clear_queue(app);
@@ -538,7 +578,7 @@ static void handle_click(App *app, int x, int y) {
 
 static void export_level(App *app) {
   char buf[EXPORT_MAX];
-  if (game_export(&app->game, buf, sizeof buf)) {
+  if (game_export(&app->game, buf, sizeof(buf))) {
     SetClipboardText(buf);
     app_message(app, "Level copied to clipboard");
   }
@@ -558,10 +598,12 @@ static void update_view(App *app) {
   } else if (wheel < 0.0f || key_hit(KEY_MINUS) || key_hit(KEY_KP_SUBTRACT)) {
     set_zoom(app, app->zoom / ZOOM_STEP);
   }
+
   if (IsKeyPressed(KEY_ZERO)) {
     app->zoom = 1.0f;
     app->pan = (Vector2){0.0f, 0.0f};
   }
+
   if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) {
     Vector2 delta = GetMouseDelta();
     app->pan.x += delta.x;
@@ -574,9 +616,11 @@ static bool undo_pressed(void) {
       IsMouseButtonPressed(MOUSE_BUTTON_BACK)) {
     return true;
   }
+
   if (ctrl_down()) {
     return !shift_down() && key_hit(KEY_Z);
   }
+
   return key_hit(KEY_U) || key_hit(KEY_Z) || key_hit(KEY_BACKSPACE);
 }
 
@@ -585,9 +629,11 @@ static bool redo_pressed(void) {
       IsMouseButtonPressed(MOUSE_BUTTON_FORWARD)) {
     return true;
   }
+
   if (ctrl_down()) {
     return (shift_down() && key_hit(KEY_Z)) || key_hit(KEY_R) || key_hit(KEY_Y);
   }
+
   return key_hit(KEY_Y);
 }
 
@@ -602,6 +648,7 @@ static bool update_commands(App *app) {
     ui_play(SFX_TOGGLE);
     app_message(app, app->instant ? "Instant moves on" : "Instant moves off");
   }
+
   if (ctrl && IsKeyPressed(KEY_V)) {
     app_import(app, GetClipboardText(), "Clipboard");
   } else if (ctrl && IsKeyPressed(KEY_C)) {
@@ -623,6 +670,7 @@ static bool update_commands(App *app) {
   } else if (IsKeyPressed(KEY_TAB)) {
     toggle_solver(app);
   }
+
   return app->level != level || app->screen != SCREEN_PLAY;
 }
 
@@ -633,6 +681,7 @@ static void update(App *app, float dt) {
       app->anim.active = false;
     }
   }
+
   if (app->solve_pending) {
     run_solver(app);
   }
@@ -642,10 +691,12 @@ static void update(App *app, float dt) {
     app_open_overlay(app, OVERLAY_PAUSE);
     return;
   }
+
   if (IsKeyPressed(KEY_SLASH) || IsKeyPressed(KEY_F1)) {
     app_open_overlay(app, OVERLAY_HELP);
     return;
   }
+
   if (update_commands(app) || app->complete) {
     return;
   }
@@ -656,16 +707,19 @@ static void update(App *app, float dt) {
     try_move(app, dir, MOVE_DURATION);
     return;
   }
+
   if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !ui_mouse_on_widget()) {
     Board board = layout_board(app);
     int x = 0;
     int y = 0;
+
     if (cell_at(app, &board, GetMousePosition(), &x, &y)) {
       handle_click(app, x, y);
     } else {
       clear_selection(app);
     }
   }
+
   run_queue(app);
 }
 
@@ -678,9 +732,11 @@ static void check_complete(App *app) {
     app->focus = -1;
     return;
   }
+
   if (app->complete || !level_complete(app)) {
     return;
   }
+
   app->complete = true;
   app->solved[app->level] = true;
   app->all_done = all_solved(app);
@@ -702,6 +758,7 @@ static float draw_stat_card(float x, float y, const char *label,
   ui_panel((Rectangle){x, y, w, CARD_H}, UI_GREY);
   ui_text(label, x + 18.0f, y + 11.0f, TEXT_SMALL, FONT_DISPLAY, UI_INK_MUTED);
   ui_text(value, x + 18.0f, y + 29.0f, TEXT_VALUE, FONT_DISPLAY, value_color);
+
   return w;
 }
 
@@ -713,34 +770,40 @@ static void draw_hud(App *app) {
 
   float x = (float)BOARD_MARGIN;
   UiButton menu = {.icon = ICON_MENU, .color = UI_GREY};
+
   if (ui_button((Rectangle){x, top, CARD_H, CARD_H}, &menu)) {
     app_open_overlay(app, OVERLAY_PAUSE);
   }
+
   x += CARD_H + gap;
 
   int pack = levels_pack(app->level);
   int index = app->level - levels_pack_first(pack);
-  snprintf(value, sizeof value, "%d / %d", index + 1, levels_pack_size(pack));
+  snprintf(value, sizeof(value), "%d / %d", index + 1, levels_pack_size(pack));
   char label[LEVELS_NAME_MAX + 8];
-  snprintf(label, sizeof label, "%s", levels_pack_name(pack));
+  snprintf(label, sizeof(label), "%s", levels_pack_name(pack));
+
   for (char *c = label; *c != '\0'; c++) {
     if (*c >= 'a' && *c <= 'z') {
       *c = (char)(*c - 'a' + 'A');
     }
   }
+
   const char *shown = ui_ellipsize(label, TEXT_SMALL, FONT_DISPLAY, 180.0f);
-  snprintf(label, sizeof label, "%s", shown);
+  snprintf(label, sizeof(label), "%s", shown);
   x += draw_stat_card(x, top, label, value, UI_INK) + gap + 4.0f;
 
   float chip_y = top + 18.0f;
   if (app->solved[app->level]) {
     x += ui_chip("SOLVED", x, chip_y, UI_SUCCESS) + 8.0f;
   }
+
   if (app->solve_pending) {
     x += ui_chip("SOLVING...", x, chip_y, COLOR_TARGET) + 8.0f;
   } else if (app->auto_solving) {
     x += ui_chip("AUTO-PLAY", x, chip_y, COLOR_TARGET) + 8.0f;
   }
+
   if (app->instant) {
     ui_chip("INSTANT", x, chip_y, UI_INK_MUTED);
   }
@@ -748,9 +811,9 @@ static void draw_hud(App *app) {
   char moves[16];
   char pushes[16];
   char goals[16];
-  snprintf(moves, sizeof moves, "%d", game->moves);
-  snprintf(pushes, sizeof pushes, "%d", game->pushes);
-  snprintf(goals, sizeof goals, "%d / %d", game_boxes_on_goal(game),
+  snprintf(moves, sizeof(moves), "%d", game->moves);
+  snprintf(pushes, sizeof(pushes), "%d", game->pushes);
+  snprintf(goals, sizeof(goals), "%d / %d", game_boxes_on_goal(game),
            game->box_count);
   bool solved = game_is_solved(game);
 
@@ -796,14 +859,17 @@ static void draw_toolbar(App *app) {
   const float gap = 10.0f;
   float widths[TOOL_COUNT];
   float total = gap * (float)(TOOL_COUNT - 1);
+
   for (int i = 0; i < TOOL_COUNT; i++) {
     float key_h = roundf(16.0f * 1.3f);
     widths[i] = ui_text_width(tools[i].label, 16.0f, FONT_DISPLAY) +
                 ui_keycap_width(tools[i].key, key_h) + 10.0f + 36.0f;
     total += widths[i];
   }
+
   float x = roundf(((float)GetScreenWidth() - total) / 2.0f);
   float y = (float)GetScreenHeight() - TOOL_H - 22.0f;
+
   for (int i = 0; i < TOOL_COUNT; i++) {
     if (ui_button((Rectangle){x, y, widths[i], TOOL_H}, &tools[i])) {
       switch ((Tool)i) {
@@ -824,6 +890,7 @@ static void draw_toolbar(App *app) {
         break;
       }
     }
+
     x += widths[i] + gap;
   }
 }
@@ -832,6 +899,7 @@ static void draw_message(const App *app) {
   if (app->message_time <= 0.0f) {
     return;
   }
+
   float alpha = fminf(1.0f, app->message_time / 0.4f);
   float cx = (float)GetScreenWidth() / 2.0f;
   float w = ui_text_width(app->message, TEXT_BODY, FONT_BODY) + 44.0f;
@@ -885,9 +953,9 @@ static void draw_complete(App *app) {
   char pushes[16];
   char level[32];
   int pack = levels_pack(app->level);
-  snprintf(moves, sizeof moves, "%d", app->game.moves);
-  snprintf(pushes, sizeof pushes, "%d", app->game.pushes);
-  snprintf(level, sizeof level, "%d / %d",
+  snprintf(moves, sizeof(moves), "%d", app->game.moves);
+  snprintf(pushes, sizeof(pushes), "%d", app->game.pushes);
+  snprintf(level, sizeof(level), "%d / %d",
            app->level - levels_pack_first(pack) + 1, levels_pack_size(pack));
   const char *labels[3] = {"LEVEL", "MOVES", "PUSHES"};
   const char *values[3] = {level, moves, pushes};
@@ -915,16 +983,20 @@ static void draw_complete(App *app) {
   float x =
       body.x + (body.width - widths[0] - widths[1] - widths[2] - 20.0f) / 2.0f;
   float y = body.y + body.height - 84.0f;
+
   for (int i = 0; i < 3; i++) {
     Rectangle r = {roundf(x), y, widths[i], 56.0f};
     if (ui_hover_entered(r)) {
       app->focus = i;
     }
+
     bool hit = ui_button(r, &buttons[i]) || (nav && app->focus == i);
     x += widths[i] + 10.0f;
+
     if (!hit) {
       continue;
     }
+
     if (i == 0) {
       next_level(app);
     } else if (i == 1) {
@@ -932,6 +1004,7 @@ static void draw_complete(App *app) {
     } else {
       levels_show(app);
     }
+
     return;
   }
 }
@@ -950,18 +1023,22 @@ void pause_overlay(App *app) {
                 "Paused", UI_BLUE);
   bool nav = app_nav(app, ITEMS);
   float y = body.y + 26.0f;
+
   for (int i = 0; i < ITEMS; i++) {
     Rectangle r = {body.x + 40.0f, y, body.width - 80.0f, button_h};
     if (ui_hover_entered(r)) {
       app->focus = i;
     }
+
     UiButton b = {
         .label = LABELS[i], .color = COLORS[i], .focused = app->focus == i};
     bool hit = ui_button(r, &b) || (nav && app->focus == i);
     y += button_h + gap;
+
     if (!hit) {
       continue;
     }
+
     app->overlay = OVERLAY_NONE;
     switch (i) {
     case 0:
@@ -981,8 +1058,10 @@ void pause_overlay(App *app) {
       app_show(app, SCREEN_MENU);
       break;
     }
+
     return;
   }
+
   if (IsKeyPressed(KEY_ESCAPE)) {
     app->overlay = OVERLAY_NONE;
   }
@@ -992,14 +1071,17 @@ void play_frame(App *app, float dt, bool interactive) {
   if (interactive) {
     update(app, dt);
   }
+
   if (app->screen != SCREEN_PLAY) {
     return;
   }
+
   check_complete(app);
   if (interactive && !app->complete) {
     Board board = layout_board(app);
     int x = 0;
     int y = 0;
+
     if (hover_cell(app, &board, &x, &y)) {
       Cell cell = game_cell(&app->game, x, y);
       if ((app->selected && app->targets[y][x]) || is_box_cell(cell) ||
@@ -1018,6 +1100,7 @@ void play_frame(App *app, float dt, bool interactive) {
   draw_toolbar(app);
   draw_message(app);
   ui_set_input(interactive);
+
   if (app->complete && app->screen == SCREEN_PLAY) {
     draw_complete(app);
   }
