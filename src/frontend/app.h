@@ -86,6 +86,9 @@ typedef struct {
   int hint_x;
   int hint_y;
   Direction hint_dir;
+  /* Boxes that can no longer reach a goal. */
+  GameMask dead;
+  int dead_count;
   bool selected;
   int sel_x;
   int sel_y;

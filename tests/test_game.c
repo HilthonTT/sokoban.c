@@ -285,6 +285,61 @@ static void test_export_round_trip(void) {
   EXPECT(!game_export(&game, buf, 8));
 }
 
+static void test_deadlocks(void) {
+  GameMask dead;
+
+  EXPECT(game_load(&game, "#####\n#  .#\n# $ #\n#@  #\n#####\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 0);
+
+  /* In a corner that is not a goal. */
+  EXPECT(game_load(&game, "#####\n#$ .#\n#   #\n#@  #\n#####\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 1);
+  EXPECT(dead[1][1]);
+
+  /* Along a wall with no goal on it. */
+  EXPECT(game_load(&game, "######\n# $  #\n#    #\n#@  .#\n######\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 1);
+  EXPECT(dead[1][2]);
+
+  /* Side by side against a wall, both on squares that could reach a goal. */
+  EXPECT(game_load(&game, "######\n#.$$.#\n#    #\n#@   #\n######\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 2);
+  EXPECT(dead[1][2] && dead[1][3]);
+
+  /* A 2x2 block in the open. */
+  EXPECT(game_load(&game,
+                   "#######\n#     #\n# $$  #\n# $$  #\n#  .. #\n"
+                   "#@ .. #\n#######\n",
+                   NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 4);
+
+  /* Frozen on a goal is fine. */
+  EXPECT(game_load(&game, "####\n#*@#\n####\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 0);
+}
+
+/* Every position along a known solution can still be solved, so none may
+   be reported as a deadlock. */
+static void test_no_false_deadlocks(void) {
+  GameMask dead;
+
+  for (int i = 0; i < levels_count() && SOLUTIONS[i] != NULL; i++) {
+    EXPECT(game_load(&game, levels_get(i), NULL));
+    EXPECT_EQ(game_deadlocks(&game, dead), 0);
+
+    for (const char *c = SOLUTIONS[i]; *c != '\0'; c++) {
+      game_move(&game, letter_to_dir(*c));
+      int count = game_deadlocks(&game, dead);
+      EXPECT_EQ(count, 0);
+      if (count != 0) {
+        fprintf(stderr, "  level %d, move %d\n", i + 1,
+                (int)(c - SOLUTIONS[i]) + 1);
+        break;
+      }
+    }
+  }
+}
+
 int main(void) {
   RUN_TEST(test_load_valid);
   RUN_TEST(test_load_marks_outside_as_void);
@@ -299,6 +354,8 @@ int main(void) {
   RUN_TEST(test_push_targets_and_path);
   RUN_TEST(test_append_push);
   RUN_TEST(test_export_round_trip);
+  RUN_TEST(test_deadlocks);
+  RUN_TEST(test_no_false_deadlocks);
 
   return TEST_REPORT();
 }

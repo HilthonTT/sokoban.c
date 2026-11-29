@@ -29,6 +29,8 @@ static const float TOOL_H = 48.0f;
 
 static const Color COLOR_TARGET = {246, 170, 60, 255};
 static const Color COLOR_HINT = {96, 180, 255, 255};
+static const Color COLOR_STUCK = {232, 72, 72, 255};
+static const Color TINT_STUCK = {255, 150, 150, 255};
 
 /* Regions of assets/sprites/sokobani_spritesheet.png (Kenney Sokoban pack). */
 static const Rectangle SPRITE_FLOOR = {192, 528, 64, 64};
@@ -128,14 +130,18 @@ static bool cell_at(const App *app, const Board *board, Vector2 point, int *x,
   return true;
 }
 
-static void draw_sprite(Rectangle src, Rectangle dest) {
+static void draw_sprite_tinted(Rectangle src, Rectangle dest, Color tint) {
   /* Inset the source by half a texel so bilinear filtering does not pick up
      neighbouring sprites in the sheet. */
   src.x += 0.5f;
   src.y += 0.5f;
   src.width -= 1.0f;
   src.height -= 1.0f;
-  DrawTexturePro(ui_sprites(), src, dest, (Vector2){0.0f, 0.0f}, 0.0f, WHITE);
+  DrawTexturePro(ui_sprites(), src, dest, (Vector2){0.0f, 0.0f}, 0.0f, tint);
+}
+
+static void draw_sprite(Rectangle src, Rectangle dest) {
+  draw_sprite_tinted(src, dest, WHITE);
 }
 
 static bool is_box_cell(Cell cell) {
@@ -329,8 +335,17 @@ static void draw_board(const App *app, const Board *board, float time,
       }
 
       bool done = cell == CELL_BOX_ON_GOAL && !moving;
-      draw_sprite(done ? SPRITE_BOX_DONE : SPRITE_BOX,
-                  cell_rect(board, pos, 0.0f));
+      bool stuck = app->dead[y][x] && !moving;
+      draw_sprite_tinted(done ? SPRITE_BOX_DONE : SPRITE_BOX,
+                         cell_rect(board, pos, 0.0f),
+                         stuck ? TINT_STUCK : WHITE);
+
+      if (stuck) {
+        float pulse = 0.5f + 0.5f * sinf(time * 4.0f);
+        ui_stroke_rounded(cell_rect(board, pos, board->tile * 0.04f),
+                          board->tile * 0.12f, fmaxf(2.0f, board->tile * 0.05f),
+                          ColorAlpha(COLOR_STUCK, 0.55f + 0.45f * pulse));
+      }
     }
   }
 
@@ -368,6 +383,23 @@ static void clear_hint(App *app) {
   solver_job_cancel(app->hint_job);
   app->hint_job = NULL;
   app->hint_shown = false;
+}
+
+static const char *const STUCK_MESSAGE =
+    "Stuck! A red box can't reach a goal - undo to free it";
+
+/* Rechecks for stuck boxes after the position changed. Returns true if the
+   position just became stuck. */
+static bool refresh_deadlocks(App *app) {
+  bool was_stuck = app->dead_count > 0;
+  app->dead_count = game_deadlocks(&app->game, app->dead);
+
+  if (app->dead_count == 0 && strcmp(app->message, STUCK_MESSAGE) == 0) {
+    /* Freed: the warning no longer applies. */
+    app->message_time = 0.0f;
+  }
+
+  return !was_stuck && app->dead_count > 0;
 }
 
 static void clear_selection(App *app) {
@@ -410,6 +442,8 @@ void play_load_level(App *app, int level) {
   memset(&app->anim, 0, sizeof(app->anim));
   play_stop(app);
   clear_hint(app);
+  app->dead_count = 0;
+  refresh_deadlocks(app);
 }
 
 void play_restart(App *app) {
@@ -487,6 +521,11 @@ static bool try_move(App *app, Direction dir, float duration) {
   if (result == MOVE_PUSH) {
     Cell box = game_cell(game, game->player_x + dx, game->player_y + dy);
     ui_play(box == CELL_BOX_ON_GOAL ? SFX_GOAL : SFX_PUSH);
+
+    if (refresh_deadlocks(app) && !app->auto_solving) {
+      ui_play(SFX_ERROR);
+      app_message(app, STUCK_MESSAGE);
+    }
   }
 
   if (app->instant) {
@@ -532,6 +571,21 @@ static void run_queue(App *app) {
   }
 }
 
+/* Says why no search was started, or returns false if one can be. */
+static bool refuse_search(App *app) {
+  if (game_is_solved(&app->game)) {
+    return true;
+  }
+
+  if (app->dead_count > 0) {
+    ui_play(SFX_ERROR);
+    app_message(app, "No way out from here - undo the red box first");
+    return true;
+  }
+
+  return false;
+}
+
 static SolverJob *start_search(App *app, const Game *game) {
   SolverJob *job = solver_job_start(game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
   if (job == NULL) {
@@ -570,7 +624,7 @@ static void toggle_solver(App *app) {
     return;
   }
 
-  if (game_is_solved(&app->game)) {
+  if (refuse_search(app)) {
     return;
   }
 
@@ -580,7 +634,7 @@ static void toggle_solver(App *app) {
 }
 
 static void request_hint(App *app) {
-  if (app->hint_job != NULL || game_is_solved(&app->game)) {
+  if (app->hint_job != NULL || refuse_search(app)) {
     return;
   }
 
@@ -684,6 +738,7 @@ static void undo(App *app) {
   if (game_undo(&app->game)) {
     ui_play(SFX_UNDO);
     clear_hint(app);
+    refresh_deadlocks(app);
   }
 }
 
@@ -692,6 +747,7 @@ static void redo(App *app) {
   if (game_redo(&app->game)) {
     ui_play(SFX_UNDO);
     clear_hint(app);
+    refresh_deadlocks(app);
   }
 }
 
@@ -993,6 +1049,10 @@ static void draw_hud(App *app) {
 
   if (app->hint_job != NULL) {
     x += ui_chip("THINKING...", x, chip_y, COLOR_HINT) + 8.0f;
+  }
+
+  if (app->dead_count > 0) {
+    x += ui_chip("STUCK", x, chip_y, COLOR_STUCK) + 8.0f;
   }
 
   if (app->instant) {

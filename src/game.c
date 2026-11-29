@@ -568,3 +568,119 @@ bool game_export(const Game *game, char *buf, size_t size) {
 
   return true;
 }
+
+/* Marks the cells a box can be pushed from towards some goal, ignoring every
+   other box. A box anywhere else can never reach a goal. */
+static void live_squares(const Game *game, bool live[CELLS]) {
+  int queue[CELLS];
+  int head = 0;
+  int tail = 0;
+
+  memset(live, 0, CELLS);
+  for (int y = 0; y < game->height; y++) {
+    for (int x = 0; x < game->width; x++) {
+      if (game->tiles[y][x] == TILE_GOAL) {
+        live[cell_index(x, y)] = true;
+        queue[tail++] = cell_index(x, y);
+      }
+    }
+  }
+
+  /* Pull boxes backwards from the goals: a box at (x, y) pushed in dir
+     arrives at (x + dx, y + dy) with the player at (x - dx, y - dy). */
+  while (head < tail) {
+    int pos = queue[head++];
+    int tx = pos % GAME_MAX_WIDTH;
+    int ty = pos / GAME_MAX_WIDTH;
+
+    for (int d = 0; d < 4; d++) {
+      int x = tx - DX[d];
+      int y = ty - DY[d];
+
+      if (is_wall(game, x, y) || is_wall(game, x - DX[d], y - DY[d]) ||
+          live[cell_index(x, y)]) {
+        continue;
+      }
+
+      live[cell_index(x, y)] = true;
+      queue[tail++] = cell_index(x, y);
+    }
+  }
+}
+
+enum { FREEZE_BUDGET = 4096 };
+
+typedef struct {
+  const Game *game;
+  bool live[CELLS];
+  /* Boxes on the current freeze check's path, which count as walls. */
+  bool solid[CELLS];
+  int budget;
+} Freeze;
+
+static bool freeze_wall(const Freeze *f, int x, int y) {
+  return is_wall(f->game, x, y) || f->solid[cell_index(x, y)];
+}
+
+static bool frozen(Freeze *f, int x, int y);
+
+/* True if the box at (x, y) cannot move along the axis (dx, dy). */
+static bool axis_blocked(Freeze *f, int x, int y, int dx, int dy) {
+  int ax = x - dx;
+  int ay = y - dy;
+  int bx = x + dx;
+  int by = y + dy;
+
+  if (freeze_wall(f, ax, ay) || freeze_wall(f, bx, by)) {
+    return true;
+  }
+
+  /* Either push along this axis lands the box where it can never reach a
+     goal, so it may as well be blocked. */
+  if (!f->live[cell_index(ax, ay)] && !f->live[cell_index(bx, by)]) {
+    return true;
+  }
+
+  return (f->game->boxes[ay][ax] && frozen(f, ax, ay)) ||
+         (f->game->boxes[by][bx] && frozen(f, bx, by));
+}
+
+/* True if the box at (x, y) can never be pushed again. Runs out of budget
+   as "not frozen", so a large tangle of boxes is never wrongly reported. */
+static bool frozen(Freeze *f, int x, int y) {
+  if (f->budget-- <= 0) {
+    return false;
+  }
+
+  f->solid[cell_index(x, y)] = true;
+  bool result = axis_blocked(f, x, y, 1, 0) && axis_blocked(f, x, y, 0, 1);
+  f->solid[cell_index(x, y)] = false;
+
+  return result;
+}
+
+int game_deadlocks(const Game *game, GameMask dead) {
+  Freeze f;
+  int count = 0;
+
+  memset(dead, 0, sizeof(GameMask));
+  f.game = game;
+  memset(f.solid, 0, sizeof(f.solid));
+  live_squares(game, f.live);
+
+  for (int y = 0; y < game->height; y++) {
+    for (int x = 0; x < game->width; x++) {
+      if (!game->boxes[y][x] || game->tiles[y][x] == TILE_GOAL) {
+        continue;
+      }
+
+      f.budget = FREEZE_BUDGET;
+      if (!f.live[cell_index(x, y)] || frozen(&f, x, y)) {
+        dead[y][x] = true;
+        count++;
+      }
+    }
+  }
+
+  return count;
+}

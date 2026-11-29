@@ -78,6 +78,13 @@ int game_push_path(const Game *game, int bx, int by, int x, int y,
 int game_append_push(Game *game, int bx, int by, Direction dir, Direction *out,
                      int max);
 
+/* Marks every box that is off goal and can never reach one: it sits where
+   no push leads to a goal, or it is frozen against walls and other boxes.
+   Any marked box means the level can no longer be solved. Returns the
+   number of marked boxes. Reports no false alarms, but can miss deadlocks
+   that need more than local reasoning. */
+int game_deadlocks(const Game *game, GameMask dead);
+
 /* Writes the current position as an XSB level. Returns false if size is too
    small. */
 bool game_export(const Game *game, char *buf, size_t size);

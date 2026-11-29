@@ -14,6 +14,7 @@ A box-pushing puzzle game written in C11.
 - Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
 - A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back, searching in the background so the game never freezes.
 - Hints (`G`): the solver points out the next box to push and which way, without playing the rest.
+- Deadlock warnings: a box that can no longer reach a goal turns red, so you know to undo.
 - Undo and redo, instant-move mode, zoom and pan, and sound effects.
 
 | Main menu                     | Level select                              |
@@ -59,7 +60,7 @@ make run                          # open the main menu
 ./build/debug/sokobani pack.xsb   # import levels from an XSB file and play them
 ```
 
-Push every crate onto a goal marker. A crate turns green when it sits on a goal. The window is resizable (minimum 800x600) and the board scales to fit. Everything in the menus works with the mouse or with the arrow keys and Enter.
+Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600) and the board scales to fit. Everything in the menus works with the mouse or with the arrow keys and Enter.
 
 | Input                                | Action                                      |
 | ------------------------------------ | ------------------------------------------- |
