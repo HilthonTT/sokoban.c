@@ -17,7 +17,7 @@ A box-pushing puzzle game written in C11.
 - Deadlock warnings: a box that can no longer reach a goal turns red, so you know to undo.
 - Settings for volume, animation speed, instant moves, box markers that do not rely on color, fullscreen and key bindings, all saved between runs.
 - Gamepad support, menus included.
-- Undo and redo, instant-move mode, zoom and pan, and sound effects.
+- Undo and redo, zoom and pan, sound effects, and a little celebration when a box lands on a goal or a level is solved.
 
 | Main menu                     | Level select                              |
 | ----------------------------- | ----------------------------------------- |

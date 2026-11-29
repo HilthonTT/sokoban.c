@@ -14,6 +14,7 @@ enum {
   QUEUE_MAX = 8192,
   PACK_FILES_MAX = 64,
   PATH_MAX_LEN = 512,
+  PARTICLES_MAX = 384,
 };
 
 typedef enum {
@@ -39,7 +40,25 @@ typedef struct {
   int box_x;
   int box_y;
   Vector2 box_from;
+  /* Walked into a wall: the player nudges towards it and back. */
+  bool bump;
+  Direction bump_dir;
 } Animation;
+
+/* A spark from a box landing on a goal, in board cells, or a piece of
+   confetti for a solved level, in window pixels. */
+typedef struct {
+  Vector2 pos;
+  Vector2 vel;
+  float delay;
+  float life;
+  float max_life;
+  float size;
+  float spin;
+  float angle;
+  Color color;
+  bool confetti;
+} Particle;
 
 /* An XSB file found in a levels folder. */
 typedef struct {
@@ -99,6 +118,9 @@ typedef struct {
   GameMask targets;
   float zoom;
   Vector2 pan;
+  Particle particles[PARTICLES_MAX];
+  int particle_count;
+  float bump_cooldown;
 
   /* Level select */
   int pack;

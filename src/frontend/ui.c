@@ -123,6 +123,9 @@ static void load_sounds(void) {
   sounds[SFX_ERROR] = LoadSoundAlias(sounds[SFX_UNDO]);
   SetSoundPitch(sounds[SFX_ERROR], 0.6f);
   SetSoundVolume(sounds[SFX_ERROR], 0.5f);
+  sounds[SFX_BUMP] = LoadSoundAlias(sounds[SFX_PUSH]);
+  SetSoundPitch(sounds[SFX_BUMP], 0.55f);
+  SetSoundVolume(sounds[SFX_BUMP], 0.3f);
 
   static const float PITCH[FANFARE_NOTES] = {1.0f, 1.26f, 1.5f, 2.0f};
   for (int i = 0; i < FANFARE_NOTES; i++) {
@@ -174,8 +177,9 @@ void ui_unload(void) {
     }
 
     UnloadSoundAlias(sounds[SFX_ERROR]);
+    UnloadSoundAlias(sounds[SFX_BUMP]);
     for (int i = 0; i < SFX_COUNT; i++) {
-      if (i != SFX_ERROR) {
+      if (i != SFX_ERROR && i != SFX_BUMP) {
         UnloadSound(sounds[i]);
       }
     }

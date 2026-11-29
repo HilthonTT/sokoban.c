@@ -43,6 +43,7 @@ typedef enum {
   SFX_UNDO,
   SFX_TOGGLE,
   SFX_ERROR,
+  SFX_BUMP,
   SFX_COUNT,
 } UiSound;
 

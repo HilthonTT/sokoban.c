@@ -22,6 +22,10 @@ enum {
 
 static const float MOVE_DURATION = 0.09f;
 static const float AUTO_MOVE_DURATION = 0.06f;
+static const float BUMP_DURATION = 0.12f;
+static const float BUMP_COOLDOWN = 0.18f;
+static const float GRAVITY_CELLS = 9.0f;
+static const float GRAVITY_PX = 900.0f;
 static const float ZOOM_STEP = 1.15f;
 static const float ZOOM_MIN = 0.25f;
 static const float ZOOM_MAX = 4.0f;
@@ -92,6 +96,116 @@ static bool shift_down(void) {
 
 static bool key_hit(int key) {
   return IsKeyPressed(key) || IsKeyPressedRepeat(key);
+}
+
+static float frand(float lo, float hi) {
+  return lo + (hi - lo) * (float)GetRandomValue(0, 10000) / 10000.0f;
+}
+
+/* ---- Particles ---------------------------------------------------------- */
+
+static Particle *new_particle(App *app) {
+  if (app->particle_count >= PARTICLES_MAX) {
+    return NULL;
+  }
+
+  Particle *p = &app->particles[app->particle_count++];
+  memset(p, 0, sizeof(*p));
+  return p;
+}
+
+/* A burst of sparks from the box that just reached the goal at (x, y),
+   once the push animation has carried it there. */
+static void spawn_goal_burst(App *app, int x, int y, float delay) {
+  static const Color COLORS[3] = {
+      {255, 200, 40, 255}, {38, 186, 120, 255}, {250, 251, 255, 255}};
+  for (int i = 0; i < 18; i++) {
+    Particle *p = new_particle(app);
+    if (p == NULL) {
+      return;
+    }
+
+    float angle = frand(0.0f, 2.0f * PI);
+    float speed = frand(1.6f, 3.6f);
+    p->pos = (Vector2){(float)x + 0.5f, (float)y + 0.5f};
+    p->vel = (Vector2){cosf(angle) * speed, sinf(angle) * speed - 1.5f};
+    p->delay = delay;
+    p->max_life = p->life = frand(0.35f, 0.7f);
+    p->size = frand(0.05f, 0.1f);
+    p->color = COLORS[i % 3];
+  }
+}
+
+static void spawn_confetti(App *app) {
+  static const Color COLORS[5] = {{255, 200, 40, 255},
+                                  {38, 186, 120, 255},
+                                  {64, 160, 255, 255},
+                                  {240, 80, 110, 255},
+                                  {250, 251, 255, 255}};
+  float w = (float)GetScreenWidth();
+  float scale = ui_scale();
+
+  for (int i = 0; i < 110; i++) {
+    Particle *p = new_particle(app);
+    if (p == NULL) {
+      return;
+    }
+
+    p->confetti = true;
+    p->pos = (Vector2){frand(0.0f, w), frand(-80.0f, -10.0f) * scale};
+    p->vel =
+        (Vector2){frand(-120.0f, 120.0f) * scale, frand(80.0f, 360.0f) * scale};
+    p->delay = frand(0.0f, 0.5f);
+    p->max_life = p->life = frand(1.8f, 2.8f);
+    p->size = frand(7.0f, 13.0f) * scale;
+    p->spin = frand(-540.0f, 540.0f);
+    p->angle = frand(0.0f, 360.0f);
+    p->color = COLORS[i % 5];
+  }
+}
+
+static void update_particles(App *app, float dt) {
+  int kept = 0;
+
+  for (int i = 0; i < app->particle_count; i++) {
+    Particle p = app->particles[i];
+    if (p.delay > 0.0f) {
+      p.delay -= dt;
+    } else {
+      p.life -= dt;
+      float gravity =
+          p.confetti ? GRAVITY_PX * ui_scale() * 0.35f : GRAVITY_CELLS;
+      p.vel.y += gravity * dt;
+      if (p.confetti) {
+        /* Flutter: air drag and a sideways sway. */
+        p.vel.x *= 1.0f - 0.8f * dt;
+        p.vel.y *= 1.0f - 1.2f * dt;
+        p.pos.x += sinf(p.life * 6.0f + p.angle) * 40.0f * dt;
+      }
+
+      p.pos.x += p.vel.x * dt;
+      p.pos.y += p.vel.y * dt;
+      p.angle += p.spin * dt;
+    }
+
+    if (p.life > 0.0f) {
+      app->particles[kept++] = p;
+    }
+  }
+
+  app->particle_count = kept;
+}
+
+/* Drops the sparks but lets confetti from the last level finish falling. */
+static void clear_particles(App *app) {
+  int kept = 0;
+  for (int i = 0; i < app->particle_count; i++) {
+    if (app->particles[i].confetti) {
+      app->particles[kept++] = app->particles[i];
+    }
+  }
+
+  app->particle_count = kept;
 }
 
 /* ---- Board -------------------------------------------------------------- */
@@ -179,7 +293,7 @@ static void draw_tile_shadow(const Board *board, Vector2 cell, float inset) {
 static void draw_player(const App *app, const Board *board, Vector2 cell,
                         float bob) {
   int frame = 0;
-  if (app->anim.active) {
+  if (app->anim.active && !app->anim.bump) {
     frame = 1 + app->game.moves % 2;
   }
 
@@ -245,6 +359,37 @@ static void draw_hover(const App *app, const Board *board) {
   Rectangle r = cell_rect(board, cell_vec(x, y), board->tile * 0.05f);
   ui_stroke_rounded(r, board->tile * 0.14f, fmaxf(1.5f, board->tile * 0.03f),
                     ColorAlpha(WHITE, 0.45f));
+}
+
+static void draw_sparks(const App *app, const Board *board) {
+  for (int i = 0; i < app->particle_count; i++) {
+    const Particle *p = &app->particles[i];
+    if (p->confetti || p->delay > 0.0f) {
+      continue;
+    }
+
+    float t = p->life / p->max_life;
+    Vector2 c = {board->x + p->pos.x * board->tile,
+                 board->y + p->pos.y * board->tile};
+    DrawCircleV(c, fmaxf(1.5f, p->size * board->tile * (0.4f + 0.6f * t)),
+                ColorAlpha(p->color, fminf(1.0f, t * 1.6f)));
+  }
+}
+
+static void draw_confetti(const App *app) {
+  for (int i = 0; i < app->particle_count; i++) {
+    const Particle *p = &app->particles[i];
+    if (!p->confetti || p->delay > 0.0f) {
+      continue;
+    }
+
+    float t = p->life / p->max_life;
+    /* Spinning flat pieces: the width shrinks and grows as they turn. */
+    float w = p->size * fabsf(cosf(p->angle * DEG2RAD * 0.7f)) + 1.0f;
+    DrawRectanglePro((Rectangle){p->pos.x, p->pos.y, w, p->size * 0.6f},
+                     (Vector2){w / 2.0f, p->size * 0.3f}, p->angle,
+                     ColorAlpha(p->color, fminf(1.0f, t * 2.0f)));
+  }
 }
 
 /* Shapes on top of a box so its state does not rely on color alone. */
@@ -388,7 +533,13 @@ static void draw_board(const App *app, const Board *board, float time,
   Vector2 player = cell_vec(game->player_x, game->player_y);
   float bob = 0.0f;
 
-  if (app->anim.active) {
+  if (app->anim.active && app->anim.bump) {
+    static const float DIR_X[4] = {0.0f, 0.0f, -1.0f, 1.0f};
+    static const float DIR_Y[4] = {-1.0f, 1.0f, 0.0f, 0.0f};
+    float nudge = 0.14f * sinf(k * PI);
+    player.x += DIR_X[app->anim.bump_dir] * nudge;
+    player.y += DIR_Y[app->anim.bump_dir] * nudge;
+  } else if (app->anim.active) {
     player = lerp2(app->anim.player_from, player, k);
     bob = sinf(k * PI);
   }
@@ -399,6 +550,7 @@ static void draw_board(const App *app, const Board *board, float time,
   if (app->hint_shown && !app->anim.active) {
     draw_hint(app, board, time);
   }
+  draw_sparks(app, board);
 }
 
 /* ---- Actions ------------------------------------------------------------ */
@@ -472,6 +624,7 @@ void play_load_level(App *app, int level) {
   app->pan = (Vector2){0.0f, 0.0f};
   app->focus = -1;
   memset(&app->anim, 0, sizeof(app->anim));
+  clear_particles(app);
   play_stop(app);
   clear_hint(app);
   app->dead_count = 0;
@@ -534,6 +687,24 @@ static float scaled_duration(const App *app, float duration) {
   return duration * FACTOR[speed >= 0 && speed < SPEED_COUNT ? speed : 1];
 }
 
+/* Walking into a wall or a box that will not move. */
+static void bump(App *app, Direction dir) {
+  app->facing = dir;
+  if (app->bump_cooldown > 0.0f) {
+    return;
+  }
+
+  app->bump_cooldown = BUMP_COOLDOWN;
+  ui_play(SFX_BUMP);
+
+  if (!app->settings.instant) {
+    app->anim = (Animation){.active = true,
+                            .duration = scaled_duration(app, BUMP_DURATION),
+                            .bump = true,
+                            .bump_dir = dir};
+  }
+}
+
 static bool try_move(App *app, Direction dir, float duration) {
   Game *game = &app->game;
   Vector2 from = cell_vec(game->player_x, game->player_y);
@@ -549,8 +720,16 @@ static bool try_move(App *app, Direction dir, float duration) {
   clear_hint(app);
 
   if (result == MOVE_PUSH) {
-    Cell box = game_cell(game, game->player_x + dx, game->player_y + dy);
+    int bx = game->player_x + dx;
+    int by = game->player_y + dy;
+    Cell box = game_cell(game, bx, by);
     ui_play(box == CELL_BOX_ON_GOAL ? SFX_GOAL : SFX_PUSH);
+
+    if (box == CELL_BOX_ON_GOAL) {
+      spawn_goal_burst(app, bx, by,
+                       app->settings.instant ? 0.0f
+                                             : scaled_duration(app, duration));
+    }
 
     if (refresh_deadlocks(app) && !app->auto_solving) {
       ui_play(SFX_ERROR);
@@ -564,6 +743,7 @@ static bool try_move(App *app, Direction dir, float duration) {
   }
 
   app->anim.active = true;
+  app->anim.bump = false;
   app->anim.t = 0.0f;
   app->anim.duration = scaled_duration(app, duration);
   app->anim.player_from = from;
@@ -940,6 +1120,7 @@ static void update(App *app, float dt) {
     app->anim.t += dt;
     if (app->anim.t >= app->anim.duration) {
       app->anim.active = false;
+      app->anim.bump = false;
     }
   }
 
@@ -961,7 +1142,10 @@ static void update(App *app, float dt) {
   Direction dir;
   if (read_direction(app, &dir)) {
     play_stop(app);
-    try_move(app, dir, MOVE_DURATION);
+    if (!try_move(app, dir, MOVE_DURATION)) {
+      bump(app, dir);
+    }
+
     return;
   }
 
@@ -1011,6 +1195,7 @@ static void check_complete(App *app) {
   app->all_done = all_solved(app);
   app->focus = 0;
   ui_play_fanfare();
+  spawn_confetti(app);
 }
 
 /* ---- HUD ---------------------------------------------------------------- */
@@ -1430,6 +1615,11 @@ void play_frame(App *app, float dt, bool interactive) {
     update(app, dt);
   }
 
+  update_particles(app, dt);
+  if (app->bump_cooldown > 0.0f) {
+    app->bump_cooldown -= dt;
+  }
+
   if (app->screen != SCREEN_PLAY) {
     return;
   }
@@ -1459,6 +1649,9 @@ void play_frame(App *app, float dt, bool interactive) {
   draw_toolbar(app);
   draw_message(app);
   ui_set_input(interactive);
+  ui_end_scaled();
+  draw_confetti(app);
+  ui_begin_scaled();
 
   if (app->complete && app->screen == SCREEN_PLAY) {
     draw_complete(app);
