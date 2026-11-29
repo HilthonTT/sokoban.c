@@ -61,6 +61,11 @@ def cell(level_size, sw, sh, cx, cy):
     return round(x + (cx + 0.5) * tile), round(y + (cy + 0.5) * tile)
 
 
+# Known solutions of levels 1-3 in LURD notation, as in tests/test_game.c.
+SOLUTIONS = ["RurD", "uruurrDLulD", "uUrrDuluLdddrR"]
+MOVE_KEYS = {"u": "up", "d": "down", "l": "left", "r": "right"}
+
+
 def main(out_dir, docs):
     # Screenshots at the default window size.
     s = Script(1024, 768)
@@ -78,22 +83,25 @@ def main(out_dir, docs):
     s.wait(20)
     s.add(f"shot {docs}/screenshot.png")
     s.wait(1)
-    # Solve levels 1-3 so the level select shows progress, then open it.
+    # Solve levels 1-3 by hand so the level select shows progress and stars
+    # (solutions played by the solver are not recorded), then open it.
     s.key("escape", 3)
     s.key("down")
     s.key("down")
     s.key("enter", 10)
-    for level in range(3):
-        for _ in range(level):
-            s.key("right")
-        s.key("enter", 10)
-        s.key("tab", 150)
-        # "Levels" in the level-complete dialog.
-        s.key("right")
-        s.key("right")
-        s.key("enter", 10)
+    for _ in range(3):  # from level 4 back to level 1
+        s.key("left")
+    s.key("enter", 10)
+    for level, moves in enumerate(SOLUTIONS):
+        for move in moves:
+            s.key(MOVE_KEYS[move.lower()], 4)
+        s.wait(40)
+        if level + 1 < len(SOLUTIONS):
+            s.key("enter", 10)  # "Next level"
+    # "Levels" in the level-complete dialog, then focus level 4.
     s.key("right")
     s.key("right")
+    s.key("enter", 10)
     s.key("right")
     s.wait(10)
     s.add(f"shot {docs}/level_select.png")
