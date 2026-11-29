@@ -15,6 +15,7 @@ A box-pushing puzzle game written in C11.
 - A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back, searching in the background so the game never freezes.
 - Hints (`G`): the solver points out the next box to push and which way, without playing the rest.
 - Deadlock warnings: a box that can no longer reach a goal turns red, so you know to undo.
+- Settings for volume, animation speed, instant moves, box markers that do not rely on color, fullscreen and key bindings, all saved between runs.
 - Undo and redo, instant-move mode, zoom and pan, and sound effects.
 
 | Main menu                     | Level select                              |
@@ -62,6 +63,8 @@ make run                          # open the main menu
 
 Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse or with the arrow keys and Enter.
 
+These are the default keys. The keys for moving, undo, redo, restart, changing level, hint, solve, instant moves, sound, zoom and reset view can be changed under **Settings > Keys**; the Ctrl shortcuts, mouse, F11, `?`/F1 and Esc stay fixed.
+
 | Input                                | Action                                      |
 | ------------------------------------ | ------------------------------------------- |
 | arrows / `WASD` / `HJKL`             | move                                        |
@@ -91,6 +94,10 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal,
 | ![Auto move](docs/auto_move.gif) | ![Solver](docs/solver.gif) |
 
 The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. It runs on a background thread, so the game keeps drawing while it thinks and `Tab` stops it at any time. A hint (`G`) runs the same search and shows only its first push. Hints do not stop a solution from being recorded.
+
+### Settings
+
+**Settings**, on the main menu and the pause menu, has two tabs. **General** sets the volume, sound on or off, animation speed, instant moves, box markers (a check on boxes on goals and a cross on stuck boxes, so neither relies on color) and fullscreen. **Keys** gives each action up to three keys: pick a slot and press a key, `Del` clears it, and binding a key that another action uses moves it. Esc, Enter, F1, F11 and `/` stay reserved for the menus. Settings are saved to `settings.txt` in the data folder, next to your progress.
 
 ### Progress and stars
 

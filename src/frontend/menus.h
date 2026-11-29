@@ -15,6 +15,8 @@ void custom_screen(App *app, bool interactive);
 /* Finds the XSB files in the levels folders. */
 void custom_scan(App *app);
 
+void settings_screen(App *app, bool interactive);
+
 void help_overlay(App *app);
 
 #endif

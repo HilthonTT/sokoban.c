@@ -3,6 +3,7 @@
 
 #include "game.h"
 #include "levels.h"
+#include "settings.h"
 #include "solver.h"
 
 #include <raylib.h>
@@ -19,6 +20,7 @@ typedef enum {
   SCREEN_MENU,
   SCREEN_LEVELS,
   SCREEN_CUSTOM,
+  SCREEN_SETTINGS,
   SCREEN_PLAY,
 } Screen;
 
@@ -53,7 +55,6 @@ typedef struct {
   int focus;
   bool quit;
   bool started;
-  bool instant;
   /* Saved progress for each loaded level, kept in step with progress.h by
      app_sync_progress. */
   bool solved[LEVELS_MAX];
@@ -61,6 +62,9 @@ typedef struct {
   int synced;
   /* Where progress is saved, empty to not save it. */
   char progress_path[PATH_MAX_LEN];
+  Settings settings;
+  /* Where settings are saved, empty to not save them. */
+  char settings_path[PATH_MAX_LEN];
 
   /* Playing */
   Game game;
@@ -100,6 +104,13 @@ typedef struct {
   int pack;
   int page;
 
+  /* Settings */
+  Screen settings_back;
+  int settings_tab;
+  /* The binding waiting for a key press, or -1. */
+  int rebind_action;
+  int rebind_slot;
+
   /* Custom levels */
   PackFile files[PACK_FILES_MAX];
   int file_count;
@@ -124,6 +135,14 @@ void app_record_solution(App *app, int moves, int pushes, int par);
 /* Lowers the stored par of level to par if that is fewer pushes, and saves
    progress. */
 void app_record_par(App *app, int level, int par);
+
+/* Saves the settings and applies sound and volume. */
+void app_settings_changed(App *app);
+
+void app_toggle_fullscreen(App *app);
+
+/* Opens the settings screen; Back returns to the current screen. */
+void app_open_settings(App *app);
 
 /* Switches screen and resets keyboard focus. */
 void app_show(App *app, Screen screen);

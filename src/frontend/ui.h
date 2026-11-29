@@ -181,4 +181,7 @@ void ui_set_sound(bool enabled);
 
 bool ui_sound_enabled(void);
 
+/* Master volume from 0 to 1. */
+void ui_set_volume(float volume);
+
 #endif

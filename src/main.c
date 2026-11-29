@@ -1,8 +1,10 @@
 #include "app.h"
+#include "input.h"
 #include "levels.h"
 #include "menus.h"
 #include "play.h"
 #include "progress.h"
+#include "settings.h"
 #include "textfile.h"
 #include "ui.h"
 
@@ -120,7 +122,60 @@ static void load_progress(App *app) {
     app->progress_path[0] = '\0';
   }
 }
+
+static void load_settings(App *app) {
+  char dir[PATH_MAX_LEN - 16];
+  app_data_dir(dir, sizeof(dir));
+#if defined(_WIN32)
+  snprintf(app->settings_path, sizeof(app->settings_path), "%s\\settings.txt",
+           dir);
+#else
+  snprintf(app->settings_path, sizeof(app->settings_path), "%s/settings.txt",
+           dir);
 #endif
+
+  if (!settings_load(&app->settings, app->settings_path)) {
+    fprintf(stderr,
+            "sokobani: %s is not a settings file this version can read; "
+            "settings will not be saved\n",
+            app->settings_path);
+    app->settings_path[0] = '\0';
+  }
+}
+#endif
+
+static void apply_settings(const App *app) {
+  ui_set_sound(!app->settings.muted);
+  ui_set_volume((float)app->settings.volume / (float)SETTINGS_VOLUME_MAX);
+}
+
+void app_settings_changed(App *app) {
+  apply_settings(app);
+  if (app->settings_path[0] == '\0') {
+    return;
+  }
+
+  char dir[PATH_MAX_LEN];
+  app_data_dir(dir, sizeof(dir));
+  MakeDirectory(dir);
+
+  if (!settings_save(&app->settings, app->settings_path)) {
+    app_message(app, "Could not save your settings");
+  }
+}
+
+void app_toggle_fullscreen(App *app) {
+  ToggleBorderlessWindowed();
+  app->settings.fullscreen = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+  app_settings_changed(app);
+}
+
+void app_open_settings(App *app) {
+  app->settings_back = app->screen;
+  app->overlay = OVERLAY_NONE;
+  app->rebind_action = -1;
+  app_show(app, SCREEN_SETTINGS);
+}
 
 void app_show(App *app, Screen screen) {
   app->screen = screen;
@@ -207,15 +262,21 @@ static void import_dropped_files(App *app) {
 }
 
 static void update_global(App *app) {
+  /* While a key is being rebound, every key press belongs to that. */
+  if (app->rebind_action >= 0) {
+    return;
+  }
+
   if (IsKeyPressed(KEY_F11)) {
-    ToggleBorderlessWindowed();
+    app_toggle_fullscreen(app);
   }
 
   bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-  if (IsKeyPressed(KEY_M) && !ctrl) {
-    ui_set_sound(!ui_sound_enabled());
+  if (input_action(&app->settings, ACTION_SOUND)) {
+    app->settings.muted = !app->settings.muted;
+    app_settings_changed(app);
     ui_play(SFX_TOGGLE);
-    app_message(app, ui_sound_enabled() ? "Sound on" : "Sound off");
+    app_message(app, app->settings.muted ? "Sound off" : "Sound on");
   }
 
   if (ctrl && IsKeyPressed(KEY_V) && app->screen != SCREEN_PLAY &&
@@ -245,6 +306,9 @@ static void draw_screen(App *app, float dt, bool interactive) {
     break;
   case SCREEN_CUSTOM:
     custom_screen(app, interactive);
+    break;
+  case SCREEN_SETTINGS:
+    settings_screen(app, interactive);
     break;
   default:
     play_frame(app, dt, interactive);
@@ -325,6 +389,11 @@ static void usage(FILE *stream) {
 int main(int argc, char **argv) {
   static App app;
   int level = -1;
+  KeyBindings keys;
+
+  input_defaults(keys);
+  settings_reset(&app.settings, &keys[0][0]);
+  app.rebind_action = -1;
   const char *import_path = NULL;
 
   int args = argc;
@@ -374,7 +443,13 @@ int main(int argc, char **argv) {
   /* Capture builds record the README media from a fresh start and leave the
      player's progress alone. */
   load_progress(&app);
+  load_settings(&app);
 #endif
+  apply_settings(&app);
+  if (app.settings.fullscreen) {
+    ToggleBorderlessWindowed();
+  }
+
   app_sync_progress(&app);
 
   app_show(&app, SCREEN_MENU);

@@ -1,5 +1,6 @@
 #include "play.h"
 
+#include "input.h"
 #include "menus.h"
 #include "progress.h"
 #include "solver.h"
@@ -246,6 +247,27 @@ static void draw_hover(const App *app, const Board *board) {
                     ColorAlpha(WHITE, 0.45f));
 }
 
+/* Shapes on top of a box so its state does not rely on color alone. */
+static void draw_box_marker(const Board *board, Vector2 pos, bool done,
+                            bool stuck) {
+  Vector2 c = cell_center(board, pos);
+  float s = board->tile * 0.42f;
+
+  if (stuck) {
+    float h = s * 0.5f;
+    float thick = fmaxf(2.5f, board->tile * 0.09f);
+    Color ink = {120, 20, 30, 235};
+    DrawLineEx((Vector2){c.x - h, c.y - h}, (Vector2){c.x + h, c.y + h}, thick,
+               ink);
+    DrawLineEx((Vector2){c.x - h, c.y + h}, (Vector2){c.x + h, c.y - h}, thick,
+               ink);
+  } else if (done) {
+    DrawCircleV(c, s * 0.62f, ColorAlpha(UI_INK, 0.55f));
+    ui_icon(ICON_CHECK, (Rectangle){c.x - s / 2.0f, c.y - s / 2.0f, s, s},
+            WHITE);
+  }
+}
+
 static void draw_triangle(Vector2 a, Vector2 b, Vector2 c, Color color) {
   /* raylib only fills counter-clockwise triangles; drawing both windings
      fills it whichever way round the points are. */
@@ -345,6 +367,10 @@ static void draw_board(const App *app, const Board *board, float time,
       draw_sprite_tinted(done ? SPRITE_BOX_DONE : SPRITE_BOX,
                          cell_rect(board, pos, 0.0f),
                          stuck ? TINT_STUCK : WHITE);
+
+      if (app->settings.markers) {
+        draw_box_marker(board, pos, done, stuck);
+      }
 
       if (stuck) {
         float pulse = 0.5f + 0.5f * sinf(time * 4.0f);
@@ -487,27 +513,25 @@ static void next_level(App *app) {
   play_load_level(app, (app->level + 1) % levels_count());
 }
 
-static bool read_direction(Direction *dir) {
-  static const int KEYS[4][3] = {
-      {KEY_UP, KEY_W, KEY_K},
-      {KEY_DOWN, KEY_S, KEY_J},
-      {KEY_LEFT, KEY_A, KEY_H},
-      {KEY_RIGHT, KEY_D, KEY_L},
-  };
-  if (ctrl_down()) {
-    return false;
-  }
-
+static bool read_direction(const App *app, Direction *dir) {
+  static const Action ACTIONS[4] = {ACTION_UP, ACTION_DOWN, ACTION_LEFT,
+                                    ACTION_RIGHT};
   for (int d = 0; d < 4; d++) {
-    for (int k = 0; k < 3; k++) {
-      if (key_hit(KEYS[d][k])) {
-        *dir = (Direction)d;
-        return true;
-      }
+    if (input_action(&app->settings, ACTIONS[d])) {
+      *dir = (Direction)d;
+      return true;
     }
   }
 
   return false;
+}
+
+/* How long a step takes at the chosen animation speed. */
+static float scaled_duration(const App *app, float duration) {
+  static const float FACTOR[SPEED_COUNT] = {1.7f, 1.0f, 0.55f};
+  AnimSpeed speed = app->settings.speed;
+
+  return duration * FACTOR[speed >= 0 && speed < SPEED_COUNT ? speed : 1];
 }
 
 static bool try_move(App *app, Direction dir, float duration) {
@@ -534,14 +558,14 @@ static bool try_move(App *app, Direction dir, float duration) {
     }
   }
 
-  if (app->instant) {
+  if (app->settings.instant) {
     app->anim.active = false;
     return true;
   }
 
   app->anim.active = true;
   app->anim.t = 0.0f;
-  app->anim.duration = duration;
+  app->anim.duration = scaled_duration(app, duration);
   app->anim.player_from = from;
   app->anim.pushed = result == MOVE_PUSH;
 
@@ -567,7 +591,7 @@ static void run_queue(App *app) {
       return;
     }
 
-    if (!app->instant) {
+    if (!app->settings.instant) {
       break;
     }
   }
@@ -825,13 +849,13 @@ static void set_zoom(App *app, float zoom) {
 
 static void update_view(App *app) {
   float wheel = GetMouseWheelMove();
-  if (wheel > 0.0f || key_hit(KEY_EQUAL) || key_hit(KEY_KP_ADD)) {
+  if (wheel > 0.0f || input_action(&app->settings, ACTION_ZOOM_IN)) {
     set_zoom(app, app->zoom * ZOOM_STEP);
-  } else if (wheel < 0.0f || key_hit(KEY_MINUS) || key_hit(KEY_KP_SUBTRACT)) {
+  } else if (wheel < 0.0f || input_action(&app->settings, ACTION_ZOOM_OUT)) {
     set_zoom(app, app->zoom / ZOOM_STEP);
   }
 
-  if (IsKeyPressed(KEY_ZERO)) {
+  if (input_action(&app->settings, ACTION_RESET_VIEW)) {
     app->zoom = 1.0f;
     app->pan = (Vector2){0.0f, 0.0f};
   }
@@ -843,7 +867,7 @@ static void update_view(App *app) {
   }
 }
 
-static bool undo_pressed(void) {
+static bool undo_pressed(const App *app) {
   if (IsMouseButtonPressed(MOUSE_BUTTON_SIDE) ||
       IsMouseButtonPressed(MOUSE_BUTTON_BACK)) {
     return true;
@@ -853,10 +877,10 @@ static bool undo_pressed(void) {
     return !shift_down() && key_hit(KEY_Z);
   }
 
-  return key_hit(KEY_U) || key_hit(KEY_Z) || key_hit(KEY_BACKSPACE);
+  return input_action(&app->settings, ACTION_UNDO);
 }
 
-static bool redo_pressed(void) {
+static bool redo_pressed(const App *app) {
   if (IsMouseButtonPressed(MOUSE_BUTTON_EXTRA) ||
       IsMouseButtonPressed(MOUSE_BUTTON_FORWARD)) {
     return true;
@@ -866,42 +890,45 @@ static bool redo_pressed(void) {
     return (shift_down() && key_hit(KEY_Z)) || key_hit(KEY_R) || key_hit(KEY_Y);
   }
 
-  return key_hit(KEY_Y);
+  return input_action(&app->settings, ACTION_REDO);
 }
 
 /* Keys that work whether or not the level is complete. Returns true if the
    level changed. */
 static bool update_commands(App *app) {
+  const Settings *keys = &app->settings;
   int level = app->level;
   bool ctrl = ctrl_down();
 
-  if (IsKeyPressed(KEY_I) && !ctrl) {
-    app->instant = !app->instant;
+  if (input_action(keys, ACTION_INSTANT)) {
+    app->settings.instant = !app->settings.instant;
+    app_settings_changed(app);
     ui_play(SFX_TOGGLE);
-    app_message(app, app->instant ? "Instant moves on" : "Instant moves off");
+    app_message(app, app->settings.instant ? "Instant moves on"
+                                           : "Instant moves off");
   }
 
   if (ctrl && IsKeyPressed(KEY_V)) {
     app_import(app, GetClipboardText(), "Clipboard");
   } else if (ctrl && IsKeyPressed(KEY_C)) {
     export_level(app);
-  } else if (IsKeyPressed(KEY_RIGHT_BRACKET)) {
-    step_level(app, 1, ctrl);
-  } else if (IsKeyPressed(KEY_LEFT_BRACKET)) {
-    step_level(app, -1, ctrl);
-  } else if (IsKeyPressed(KEY_N) && !ctrl) {
+  } else if (ctrl && IsKeyPressed(KEY_RIGHT_BRACKET)) {
+    step_level(app, 1, true);
+  } else if (ctrl && IsKeyPressed(KEY_LEFT_BRACKET)) {
+    step_level(app, -1, true);
+  } else if (input_action(keys, ACTION_NEXT)) {
     step_level(app, 1, false);
-  } else if (IsKeyPressed(KEY_P) && !ctrl) {
+  } else if (input_action(keys, ACTION_PREV)) {
     step_level(app, -1, false);
-  } else if (IsKeyPressed(KEY_R) && !ctrl) {
+  } else if (input_action(keys, ACTION_RESTART)) {
     play_restart(app);
-  } else if (redo_pressed()) {
+  } else if (redo_pressed(app)) {
     redo(app);
-  } else if (undo_pressed()) {
+  } else if (undo_pressed(app)) {
     undo(app);
-  } else if (IsKeyPressed(KEY_TAB)) {
+  } else if (input_action(keys, ACTION_SOLVE)) {
     toggle_solver(app);
-  } else if (IsKeyPressed(KEY_G) && !ctrl) {
+  } else if (input_action(keys, ACTION_HINT)) {
     request_hint(app);
   }
 
@@ -932,7 +959,7 @@ static void update(App *app, float dt) {
   }
 
   Direction dir;
-  if (read_direction(&dir)) {
+  if (read_direction(app, &dir)) {
     play_stop(app);
     try_move(app, dir, MOVE_DURATION);
     return;
@@ -1061,7 +1088,7 @@ static void draw_hud(App *app) {
     x += ui_chip("STUCK", x, chip_y, COLOR_STUCK) + 8.0f;
   }
 
-  if (app->instant) {
+  if (app->settings.instant) {
     ui_chip("INSTANT", x, chip_y, UI_INK_MUTED);
   }
 
@@ -1121,15 +1148,35 @@ static float tools_width(const UiButton *tools, float *widths, bool keys,
   return total;
 }
 
+/* The key shown on a toolbar button, or NULL for an unbound action. */
+static const char *tool_key(const App *app, Action action, char *buf,
+                            size_t size) {
+  snprintf(buf, size, "%s", input_action_key(&app->settings, action));
+  return buf[0] != '\0' ? buf : NULL;
+}
+
 static void draw_toolbar(App *app) {
   bool solving = app->auto_solving || app->solve_job != NULL;
+  char keys[4][16];
   const UiButton tools[TOOL_COUNT] = {
-      {.label = "Undo", .key = "Z", .color = UI_GREY, .text_size = 16.0f},
-      {.label = "Redo", .key = "Y", .color = UI_GREY, .text_size = 16.0f},
-      {.label = "Restart", .key = "R", .color = UI_GREY, .text_size = 16.0f},
-      {.label = "Hint", .key = "G", .color = UI_GREY, .text_size = 16.0f},
+      {.label = "Undo",
+       .key = tool_key(app, ACTION_UNDO, keys[0], sizeof(keys[0])),
+       .color = UI_GREY,
+       .text_size = 16.0f},
+      {.label = "Redo",
+       .key = tool_key(app, ACTION_REDO, keys[1], sizeof(keys[1])),
+       .color = UI_GREY,
+       .text_size = 16.0f},
+      {.label = "Restart",
+       .key = tool_key(app, ACTION_RESTART, keys[2], sizeof(keys[2])),
+       .color = UI_GREY,
+       .text_size = 16.0f},
+      {.label = "Hint",
+       .key = tool_key(app, ACTION_HINT, keys[3], sizeof(keys[3])),
+       .color = UI_GREY,
+       .text_size = 16.0f},
       {.label = solving ? "Stop" : "Solve",
-       .key = "Tab",
+       .key = input_action_key(&app->settings, ACTION_SOLVE),
        .color = solving ? UI_YELLOW : UI_BLUE,
        .text_size = 16.0f},
       {.label = "Controls", .key = "?", .color = UI_GREY, .text_size = 16.0f},
@@ -1317,12 +1364,13 @@ static void draw_complete(App *app) {
 }
 
 void pause_overlay(App *app) {
-  enum { ITEMS = 5 };
+  enum { ITEMS = 6 };
   static const char *const LABELS[ITEMS] = {
-      "Resume", "Restart level", "Select level", "Controls", "Main menu",
+      "Resume",   "Restart level", "Select level",
+      "Settings", "Controls",      "Main menu",
   };
-  static const UiColor COLORS[ITEMS] = {UI_BLUE, UI_GREY, UI_GREY, UI_GREY,
-                                        UI_RED};
+  static const UiColor COLORS[ITEMS] = {UI_BLUE, UI_GREY, UI_GREY,
+                                        UI_GREY, UI_GREY, UI_RED};
   const float button_h = 56.0f;
   const float gap = 12.0f;
   Rectangle body =
@@ -1358,6 +1406,9 @@ void pause_overlay(App *app) {
       levels_show(app);
       break;
     case 3:
+      app_open_settings(app);
+      break;
+    case 4:
       app_open_overlay(app, OVERLAY_HELP);
       break;
     default:

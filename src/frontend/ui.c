@@ -647,3 +647,9 @@ void ui_set_sound(bool enabled) {
 bool ui_sound_enabled(void) {
   return sound_on;
 }
+
+void ui_set_volume(float volume) {
+  if (audio_ready) {
+    SetMasterVolume(fminf(fmaxf(volume, 0.0f), 1.0f));
+  }
+}
