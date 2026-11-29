@@ -84,9 +84,16 @@ static void test_long_utf8_title(void) {
   int first = -1;
   EXPECT_EQ(levels_import(text, "utf8", &first), 1);
   const char *title = levels_title(first);
-  EXPECT(title != NULL && strlen(title) == LEVELS_NAME_MAX - 2);
-  EXPECT(title != NULL && ((unsigned char)title[strlen(title) - 1] & 0xC0) ==
-                              0x80);
+  EXPECT(title != NULL);
+  if (title == NULL) {
+    return;
+  }
+
+  size_t len = strlen(title);
+  EXPECT_EQ(len, LEVELS_NAME_MAX - 2);
+  /* Ends on the last byte of a whole character. */
+  unsigned char last = (unsigned char)title[len - 1];
+  EXPECT_EQ(last, 0xA9);
 }
 
 static void test_packs(void) {
