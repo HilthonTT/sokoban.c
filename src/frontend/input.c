@@ -1,8 +1,27 @@
 #include "input.h"
 
+#include <math.h>
 #include <raylib.h>
 #include <stdio.h>
 #include <string.h>
+
+enum {
+  NAV_UP,
+  NAV_DOWN,
+  NAV_LEFT,
+  NAV_RIGHT,
+  NAV_ACCEPT,
+  NAV_BACK,
+  NAV_COUNT,
+  GAMEPADS = 4,
+};
+
+/* raylib's AutomationEventType, which raylib.h does not expose. */
+enum { EVENT_KEY_UP = 1, EVENT_KEY_DOWN = 2 };
+
+static const float REPEAT_DELAY = 0.28f;
+static const float REPEAT_RATE = 0.11f;
+static const float STICK_DEADZONE = 0.5f;
 
 static const char *const LABELS[ACTION_COUNT] = {
     "Move up",      "Move down",  "Move left",      "Move right",
@@ -10,6 +29,14 @@ static const char *const LABELS[ACTION_COUNT] = {
     "Solve",        "Next level", "Previous level", "Instant moves",
     "Sound on/off", "Zoom in",    "Zoom out",       "Reset view",
 };
+
+static bool pad_fire[ACTION_COUNT];
+static bool pad_pause;
+static bool pad_seen;
+static bool pad_connected;
+/* How long each direction or repeating button has been held. */
+static float held[ACTION_COUNT];
+static bool nav_down[NAV_COUNT];
 
 void input_defaults(KeyBindings out) {
   const KeyBindings defaults = {
@@ -123,6 +150,159 @@ static bool repeats(Action action) {
          action == ACTION_ZOOM_OUT;
 }
 
+static int find_gamepad(void) {
+  for (int i = 0; i < GAMEPADS; i++) {
+    if (IsGamepadAvailable(i)) {
+      return i;
+    }
+  }
+
+  return -1;
+}
+
+/* The gamepad button for each action, -1 for none. */
+static int pad_button(Action action) {
+  switch (action) {
+  case ACTION_UP:
+    return GAMEPAD_BUTTON_LEFT_FACE_UP;
+  case ACTION_DOWN:
+    return GAMEPAD_BUTTON_LEFT_FACE_DOWN;
+  case ACTION_LEFT:
+    return GAMEPAD_BUTTON_LEFT_FACE_LEFT;
+  case ACTION_RIGHT:
+    return GAMEPAD_BUTTON_LEFT_FACE_RIGHT;
+  case ACTION_UNDO:
+    return GAMEPAD_BUTTON_RIGHT_FACE_RIGHT;
+  case ACTION_REDO:
+    return GAMEPAD_BUTTON_RIGHT_FACE_LEFT;
+  case ACTION_HINT:
+    return GAMEPAD_BUTTON_RIGHT_FACE_UP;
+  case ACTION_SOLVE:
+    return GAMEPAD_BUTTON_RIGHT_TRIGGER_2;
+  case ACTION_RESTART:
+    return GAMEPAD_BUTTON_MIDDLE_LEFT;
+  case ACTION_NEXT:
+    return GAMEPAD_BUTTON_RIGHT_TRIGGER_1;
+  case ACTION_PREV:
+    return GAMEPAD_BUTTON_LEFT_TRIGGER_1;
+  default:
+    return -1;
+  }
+}
+
+/* The D-pad or the left stick held in a direction (0-3: up, down, left,
+   right) or button down. */
+static bool pad_held(int pad, Action action) {
+  int button = pad_button(action);
+  if (button >= 0 && IsGamepadButtonDown(pad, button)) {
+    return true;
+  }
+
+  float x = GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_X);
+  float y = GetGamepadAxisMovement(pad, GAMEPAD_AXIS_LEFT_Y);
+
+  switch (action) {
+  case ACTION_UP:
+    return y < -STICK_DEADZONE && -y >= fabsf(x);
+  case ACTION_DOWN:
+    return y > STICK_DEADZONE && y >= fabsf(x);
+  case ACTION_LEFT:
+    return x < -STICK_DEADZONE && -x > fabsf(y);
+  case ACTION_RIGHT:
+    return x > STICK_DEADZONE && x > fabsf(y);
+  default:
+    return false;
+  }
+}
+
+/* Fires on the press, then repeatedly while held for repeating actions. */
+static bool held_fires(Action action, bool down, float dt) {
+  if (!down) {
+    held[action] = 0.0f;
+    return false;
+  }
+
+  float before = held[action];
+  held[action] += dt;
+
+  if (before == 0.0f) {
+    return true;
+  }
+
+  if (!repeats(action) || held[action] < REPEAT_DELAY) {
+    return false;
+  }
+
+  /* One repeat each time the held time crosses a multiple of the rate. */
+  int was = (int)((before - REPEAT_DELAY) / REPEAT_RATE);
+  int now = (int)((held[action] - REPEAT_DELAY) / REPEAT_RATE);
+  return before < REPEAT_DELAY || now > was;
+}
+
+static void send_key(int key, bool down) {
+  AutomationEvent event = {
+      0, down ? EVENT_KEY_DOWN : EVENT_KEY_UP, {key, 0, 0, 0}};
+  PlayAutomationEvent(event);
+}
+
+/* Presses the menu keys for the gamepad. A key pressed one frame is
+   released the next, so each press reads as a fresh key press. */
+static void drive_menus(int pad, float dt, bool start_backs) {
+  static const int KEYS[NAV_COUNT] = {KEY_UP,    KEY_DOWN,  KEY_LEFT,
+                                      KEY_RIGHT, KEY_ENTER, KEY_ESCAPE};
+  bool fire[NAV_COUNT] = {false};
+
+  if (pad >= 0) {
+    for (int d = 0; d < 4; d++) {
+      fire[d] = held_fires((Action)d, pad_held(pad, (Action)d), dt);
+    }
+
+    bool start = IsGamepadButtonPressed(pad, GAMEPAD_BUTTON_MIDDLE_RIGHT);
+    fire[NAV_ACCEPT] =
+        IsGamepadButtonPressed(pad, GAMEPAD_BUTTON_RIGHT_FACE_DOWN) ||
+        (start && !start_backs);
+    fire[NAV_BACK] =
+        IsGamepadButtonPressed(pad, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT) ||
+        (start && start_backs);
+  }
+
+  for (int i = 0; i < NAV_COUNT; i++) {
+    if (nav_down[i]) {
+      send_key(KEYS[i], false);
+      nav_down[i] = false;
+    } else if (fire[i]) {
+      send_key(KEYS[i], true);
+      nav_down[i] = true;
+    }
+  }
+}
+
+void input_update(float dt, bool menu, bool start_backs) {
+  int pad = find_gamepad();
+  memset(pad_fire, 0, sizeof(pad_fire));
+  pad_pause = false;
+  pad_connected = pad >= 0 && !pad_seen;
+  pad_seen = pad >= 0;
+
+  if (menu || pad < 0) {
+    drive_menus(pad, dt, start_backs);
+    if (pad < 0) {
+      memset(held, 0, sizeof(held));
+    }
+
+    return;
+  }
+
+  /* Release any menu key still down from the last frame. */
+  drive_menus(-1, dt, false);
+
+  for (int a = 0; a < ACTION_COUNT; a++) {
+    pad_fire[a] = held_fires((Action)a, pad_held(pad, (Action)a), dt);
+  }
+
+  pad_pause = IsGamepadButtonPressed(pad, GAMEPAD_BUTTON_MIDDLE_RIGHT);
+}
+
 static bool ctrl_down(void) {
   return IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
 }
@@ -130,6 +310,10 @@ static bool ctrl_down(void) {
 bool input_action(const Settings *settings, Action action) {
   if (action < 0 || action >= ACTION_COUNT) {
     return false;
+  }
+
+  if (pad_fire[action]) {
+    return true;
   }
 
   if (ctrl_down()) {
@@ -148,4 +332,12 @@ bool input_action(const Settings *settings, Action action) {
   }
 
   return false;
+}
+
+bool input_gamepad_pause(void) {
+  return pad_pause;
+}
+
+bool input_gamepad_connected(void) {
+  return pad_connected;
 }

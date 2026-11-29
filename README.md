@@ -16,6 +16,7 @@ A box-pushing puzzle game written in C11.
 - Hints (`G`): the solver points out the next box to push and which way, without playing the rest.
 - Deadlock warnings: a box that can no longer reach a goal turns red, so you know to undo.
 - Settings for volume, animation speed, instant moves, box markers that do not rely on color, fullscreen and key bindings, all saved between runs.
+- Gamepad support, menus included.
 - Undo and redo, instant-move mode, zoom and pan, and sound effects.
 
 | Main menu                     | Level select                              |
@@ -61,7 +62,7 @@ make run                          # open the main menu
 ./build/debug/sokobani pack.xsb   # import levels from an XSB file and play them
 ```
 
-Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse or with the arrow keys and Enter.
+Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse, the arrow keys and Enter, or a gamepad.
 
 These are the default keys. The keys for moving, undo, redo, restart, changing level, hint, solve, instant moves, sound, zoom and reset view can be changed under **Settings > Keys**; the Ctrl shortcuts, mouse, F11, `?`/F1 and Esc stay fixed.
 
@@ -88,6 +89,17 @@ These are the default keys. The keys for moving, undo, redo, restart, changing l
 | F11                                  | toggle fullscreen                           |
 | `?` / F1                             | show or hide controls                       |
 | Esc                                  | pause menu, or back out of a menu           |
+
+| Gamepad                     | Action                               |
+| --------------------------- | ------------------------------------ |
+| D-pad / left stick          | move, or choose in menus             |
+| A                           | confirm in menus and dialogs         |
+| B                           | undo, or back in menus               |
+| X / Y                       | redo / hint                          |
+| RT                          | solve                                |
+| LB / RB                     | previous / next level                |
+| Select                      | restart level                        |
+| Start                       | pause                                |
 
 | Mouse control                    | Solver                     |
 | -------------------------------- | -------------------------- |

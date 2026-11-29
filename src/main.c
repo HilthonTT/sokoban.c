@@ -262,6 +262,10 @@ static void import_dropped_files(App *app) {
 }
 
 static void update_global(App *app) {
+  if (input_gamepad_connected()) {
+    app_message(app, "Controller connected");
+  }
+
   /* While a key is being rebound, every key press belongs to that. */
   if (app->rebind_action >= 0) {
     return;
@@ -322,6 +326,11 @@ static void draw_screen(App *app, float dt, bool interactive) {
    an overlay opened during the frame starts taking input on the next one, so
    the key that opened it does not also close it. */
 static void frame(App *app, float dt) {
+  /* The gamepad works the menus and dialogs through their keys, and plays
+     through actions. */
+  bool menu = app->screen != SCREEN_PLAY || app->overlay != OVERLAY_NONE ||
+              app->complete;
+  input_update(dt, menu, app->overlay == OVERLAY_PAUSE);
   ui_begin_frame(dt);
   play_poll(app);
   app_sync_progress(app);

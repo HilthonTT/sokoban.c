@@ -944,7 +944,7 @@ static void update(App *app, float dt) {
   }
 
   update_view(app);
-  if (IsKeyPressed(KEY_ESCAPE)) {
+  if (IsKeyPressed(KEY_ESCAPE) || input_gamepad_pause()) {
     app_open_overlay(app, OVERLAY_PAUSE);
     return;
   }

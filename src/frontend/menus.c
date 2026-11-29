@@ -1160,7 +1160,7 @@ static void keys_tab(App *app, bool interactive, float top) {
   /* Narrow windows give the labels room by narrowing the key slots. */
   float slot_w = fminf(66.0f, fmaxf(50.0f, (col_w - 164.0f) / 3.0f - 6.0f));
   float label_w = col_w - (float)SETTINGS_KEYS * (slot_w + 6.0f) - 10.0f;
-  float row_h = fminf(44.0f, (sh - top - 130.0f) / (float)KEY_ROWS);
+  float row_h = fminf(44.0f, (sh - top - 176.0f) / (float)KEY_ROWS);
   float x0 = roundf((sw - 2.0f * col_w - col_gap) / 2.0f);
 
   if (interactive && app->rebind_action < 0) {
@@ -1225,6 +1225,16 @@ static void keys_tab(App *app, bool interactive, float top) {
 
   if (ui_button(rr, &reset) && interactive) {
     reset_keys(app);
+  }
+
+  static const char *const PAD[2] = {
+      "Gamepad: D-pad or stick move, B undo, X redo, Y hint",
+      "RT solve, LB/RB previous/next level, Select restart, Start pause",
+  };
+  for (int i = 0; i < 2; i++) {
+    ui_text_centered(ui_ellipsize(PAD[i], TEXT_BODY, FONT_BODY, sw - 48.0f),
+                     sw / 2.0f, y + 56.0f + 22.0f * (float)i, TEXT_BODY,
+                     FONT_BODY, ColorAlpha(UI_WHITE, 0.75f));
   }
 }
 

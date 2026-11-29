@@ -2,7 +2,8 @@
 #define SOKOBANI_INPUT_H
 
 /* Bindable actions for play, read from the keyboard through the player's
-   key bindings. Menus keep fixed keys (arrows, Enter, Escape). */
+   key bindings and from a gamepad. Menus keep fixed keys (arrows, Enter,
+   Escape); a gamepad drives them by pressing those keys on its behalf. */
 
 #include "settings.h"
 
@@ -23,9 +24,21 @@ const char *input_action_label(Action action);
 /* The name of the first key bound to action, or "" if none is. */
 const char *input_action_key(const Settings *settings, Action action);
 
-/* True if a bound key triggered action this frame. Moves,
+/* Reads the gamepad. Call once per frame before any input is read. In menu
+   mode the gamepad presses arrow keys, Enter and Escape (or, with
+   start_backs, Start presses Escape so it closes the pause menu); in play
+   mode it triggers actions instead. */
+void input_update(float dt, bool menu, bool start_backs);
+
+/* True if a bound key or the gamepad triggered action this frame. Moves,
    undo, redo and zoom repeat while held. Never true while Ctrl is down, so
    Ctrl shortcuts do not also trigger the plain key's action. */
 bool input_action(const Settings *settings, Action action);
+
+/* True if the gamepad's Start button was pressed in play mode. */
+bool input_gamepad_pause(void);
+
+/* True on the frame a gamepad is first seen. */
+bool input_gamepad_connected(void);
 
 #endif
