@@ -151,8 +151,12 @@ bool settings_load(Settings *settings, const char *path) {
   }
 
   char line[256];
+  /* The header must match exactly, so "sokobani settings 10" from a later
+     version is not read as version 1. */
+  size_t header_len = strlen(HEADER);
   bool ok = fgets(line, sizeof(line), file) != NULL &&
-            strncmp(line, HEADER, strlen(HEADER)) == 0;
+            strncmp(line, HEADER, header_len) == 0 &&
+            strspn(line + header_len, " \t\r\n") == strlen(line + header_len);
 
   while (ok && fgets(line, sizeof(line), file) != NULL) {
     if (line[0] != '#') {

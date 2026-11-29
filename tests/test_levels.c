@@ -72,6 +72,23 @@ static void test_comment_titles(void) {
   EXPECT(strcmp(levels_title(first), "Tiny") == 0);
 }
 
+static void test_long_utf8_title(void) {
+  /* 30 two-byte characters: the cut at LEVELS_NAME_MAX - 1 bytes falls
+     inside one, which must be dropped whole. */
+  char text[256] = "Title: ";
+  for (int i = 0; i < 30; i++) {
+    strcat(text, "\xc3\xa9");
+  }
+
+  strcat(text, "\n##########\n#@ $   .##\n##########\n");
+  int first = -1;
+  EXPECT_EQ(levels_import(text, "utf8", &first), 1);
+  const char *title = levels_title(first);
+  EXPECT(title != NULL && strlen(title) == LEVELS_NAME_MAX - 2);
+  EXPECT(title != NULL && ((unsigned char)title[strlen(title) - 1] & 0xC0) ==
+                              0x80);
+}
+
 static void test_packs(void) {
   levels_free();
   int builtin = levels_builtin_count();
@@ -99,6 +116,7 @@ int main(void) {
   RUN_TEST(test_import_skips_duplicates);
   RUN_TEST(test_titles_after_boards);
   RUN_TEST(test_comment_titles);
+  RUN_TEST(test_long_utf8_title);
   RUN_TEST(test_packs);
   levels_free();
 

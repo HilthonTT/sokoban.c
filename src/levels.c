@@ -525,6 +525,10 @@ static size_t title_of(const char *line, size_t len, bool comments,
   size_t n = len - skip;
   if (n >= LEVELS_NAME_MAX) {
     n = LEVELS_NAME_MAX - 1;
+    /* Cut before a UTF-8 character, not part way through one. */
+    while (n > 0 && ((unsigned char)line[skip + n] & 0xC0) == 0x80) {
+      n--;
+    }
   }
 
   *start = line + skip;

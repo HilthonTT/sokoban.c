@@ -381,6 +381,11 @@ const char *ui_ellipsize(const char *text, float size, UiFont font,
 
   while (len > 0) {
     len--;
+    /* Never cut a UTF-8 character in two. */
+    while (len > 0 && ((unsigned char)buf[len] & 0xC0) == 0x80) {
+      len--;
+    }
+
     memcpy(buf + len, "...", 4);
 
     if (ui_text_width(buf, size, font) <= max_width) {

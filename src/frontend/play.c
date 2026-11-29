@@ -1342,7 +1342,7 @@ static const char *tool_key(const App *app, Action action, char *buf,
 
 static void draw_toolbar(App *app) {
   bool solving = app->auto_solving || app->solve_job != NULL;
-  char keys[4][16];
+  char keys[5][16];
   const UiButton tools[TOOL_COUNT] = {
       {.label = "Undo",
        .key = tool_key(app, ACTION_UNDO, keys[0], sizeof(keys[0])),
@@ -1361,7 +1361,7 @@ static void draw_toolbar(App *app) {
        .color = UI_GREY,
        .text_size = 16.0f},
       {.label = solving ? "Stop" : "Solve",
-       .key = input_action_key(&app->settings, ACTION_SOLVE),
+       .key = tool_key(app, ACTION_SOLVE, keys[4], sizeof(keys[4])),
        .color = solving ? UI_YELLOW : UI_BLUE,
        .text_size = 16.0f},
       {.label = "Controls", .key = "?", .color = UI_GREY, .text_size = 16.0f},

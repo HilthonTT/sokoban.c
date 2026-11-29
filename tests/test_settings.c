@@ -91,6 +91,11 @@ static void test_bad_input(void) {
   EXPECT(!settings_load(&s, PATH));
   EXPECT_EQ(s.volume, 80);
 
+  /* A later version's header is not mistaken for this one's. */
+  write_file("sokobani settings 10\nvolume 10\n");
+  EXPECT(!settings_load(&s, PATH));
+  EXPECT_EQ(s.volume, 80);
+
   write_file("sokobani settings 1\nvolume 900\nspeed warp\nmuted maybe\n"
              "key nothing 1 2 3\nkey hint 87\ngarbage\n");
   EXPECT(settings_load(&s, PATH));
