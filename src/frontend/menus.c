@@ -903,6 +903,7 @@ void help_overlay(App *app) {
   static const HelpRow LEVELS[] = {
       {{"N", "P"}, "Next or previous level"},
       {{"Ctrl", "]"}, "Next unsolved level"},
+      {{"G", NULL}, "Show a hint"},
       {{"Tab", NULL}, "Solve it for me"},
       {{"Ctrl", "V"}, "Paste XSB levels"},
       {{"Ctrl", "C"}, "Copy level as XSB"},
@@ -919,7 +920,7 @@ void help_overlay(App *app) {
   };
   static const HelpSection LEFT[] = {
       {"MOVE", MOVE, 3},
-      {"LEVELS", LEVELS, 5},
+      {"LEVELS", LEVELS, 6},
   };
   static const HelpSection RIGHT[] = {
       {"UNDO", HISTORY, 3},

@@ -28,6 +28,7 @@ static const float CARD_H = 64.0f;
 static const float TOOL_H = 48.0f;
 
 static const Color COLOR_TARGET = {246, 170, 60, 255};
+static const Color COLOR_HINT = {96, 180, 255, 255};
 
 /* Regions of assets/sprites/sokobani_spritesheet.png (Kenney Sokoban pack). */
 static const Rectangle SPRITE_FLOOR = {192, 528, 64, 64};
@@ -233,6 +234,41 @@ static void draw_hover(const App *app, const Board *board) {
                     ColorAlpha(WHITE, 0.45f));
 }
 
+static void draw_triangle(Vector2 a, Vector2 b, Vector2 c, Color color) {
+  /* raylib only fills counter-clockwise triangles; drawing both windings
+     fills it whichever way round the points are. */
+  DrawTriangle(a, b, c, color);
+  DrawTriangle(a, c, b, color);
+}
+
+/* An arrow from the hinted box towards the cell it should be pushed to. */
+static void draw_hint(const App *app, const Board *board, float time) {
+  static const float DIR_X[4] = {0.0f, 0.0f, -1.0f, 1.0f};
+  static const float DIR_Y[4] = {-1.0f, 1.0f, 0.0f, 0.0f};
+  float pulse = 0.5f + 0.5f * sinf(time * 5.0f);
+  float tile = board->tile;
+  Rectangle r =
+      cell_rect(board, cell_vec(app->hint_x, app->hint_y), -tile * 0.04f);
+  ui_stroke_rounded(r, tile * 0.16f, fmaxf(2.5f, tile * 0.06f),
+                    ColorAlpha(COLOR_HINT, 0.65f + 0.35f * pulse));
+
+  float dx = DIR_X[app->hint_dir];
+  float dy = DIR_Y[app->hint_dir];
+  Vector2 c = cell_center(board, cell_vec(app->hint_x, app->hint_y));
+  float nudge = tile * 0.08f * pulse;
+  Vector2 from = {c.x + dx * (tile * 0.3f + nudge),
+                  c.y + dy * (tile * 0.3f + nudge)};
+  Vector2 tip = {c.x + dx * (tile * 1.05f + nudge),
+                 c.y + dy * (tile * 1.05f + nudge)};
+  Vector2 base = {tip.x - dx * tile * 0.32f, tip.y - dy * tile * 0.32f};
+  Vector2 side = {-dy * tile * 0.24f, dx * tile * 0.24f};
+  Color color = ColorAlpha(COLOR_HINT, 0.95f);
+
+  DrawLineEx(from, base, fmaxf(3.0f, tile * 0.12f), color);
+  draw_triangle(tip, (Vector2){base.x + side.x, base.y + side.y},
+                (Vector2){base.x - side.x, base.y - side.y}, color);
+}
+
 static void draw_board(const App *app, const Board *board, float time,
                        bool interactive) {
   const Game *game = &app->game;
@@ -311,6 +347,11 @@ static void draw_board(const App *app, const Board *board, float time,
   }
 
   draw_player(app, board, player, bob);
+
+  /* Over the player, who often stands right behind the hinted box. */
+  if (app->hint_shown && !app->anim.active) {
+    draw_hint(app, board, time);
+  }
 }
 
 /* ---- Actions ------------------------------------------------------------ */
@@ -321,6 +362,12 @@ static void clear_queue(App *app) {
   app->auto_solving = false;
   solver_job_cancel(app->solve_job);
   app->solve_job = NULL;
+}
+
+static void clear_hint(App *app) {
+  solver_job_cancel(app->hint_job);
+  app->hint_job = NULL;
+  app->hint_shown = false;
 }
 
 static void clear_selection(App *app) {
@@ -362,6 +409,7 @@ void play_load_level(App *app, int level) {
   app->focus = -1;
   memset(&app->anim, 0, sizeof(app->anim));
   play_stop(app);
+  clear_hint(app);
 }
 
 void play_restart(App *app) {
@@ -434,6 +482,7 @@ static bool try_move(App *app, Direction dir, float duration) {
 
   int dx = game->player_x - (int)from.x;
   int dy = game->player_y - (int)from.y;
+  clear_hint(app);
 
   if (result == MOVE_PUSH) {
     Cell box = game_cell(game, game->player_x + dx, game->player_y + dy);
@@ -483,6 +532,16 @@ static void run_queue(App *app) {
   }
 }
 
+static SolverJob *start_search(App *app, const Game *game) {
+  SolverJob *job = solver_job_start(game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+  if (job == NULL) {
+    ui_play(SFX_ERROR);
+    app_message(app, "Not enough memory to search");
+  }
+
+  return job;
+}
+
 static void poll_solver(App *app) {
   if (app->solve_job == NULL || !solver_job_done(app->solve_job)) {
     return;
@@ -497,6 +556,7 @@ static void poll_solver(App *app) {
     return;
   }
 
+  clear_hint(app);
   start_queue(app, len);
   app->auto_solving = true;
   app->assisted = true;
@@ -516,11 +576,54 @@ static void toggle_solver(App *app) {
 
   clear_selection(app);
   clear_queue(app);
-  app->solve_job =
-      solver_job_start(&app->game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
-  if (app->solve_job == NULL) {
+  app->solve_job = start_search(app, &app->game);
+}
+
+static void request_hint(App *app) {
+  if (app->hint_job != NULL || game_is_solved(&app->game)) {
+    return;
+  }
+
+  if (app->hint_shown) {
+    ui_play(SFX_FOCUS);
+    app_message(app, "Push the highlighted box the way the arrow points");
+    return;
+  }
+
+  clear_selection(app);
+  clear_queue(app);
+  app->hint_job = start_search(app, &app->game);
+}
+
+/* Shows the first push of the hint search's solution. */
+static void poll_hint(App *app) {
+  static Direction moves[QUEUE_MAX];
+  static Game sim;
+
+  if (app->hint_job == NULL || !solver_job_done(app->hint_job)) {
+    return;
+  }
+
+  int len = solver_job_finish(app->hint_job, moves);
+  app->hint_job = NULL;
+
+  if (len <= 0) {
     ui_play(SFX_ERROR);
-    app_message(app, "Not enough memory to search");
+    app_message(app, "No hint found from this position");
+    return;
+  }
+
+  sim = app->game;
+  for (int i = 0; i < len; i++) {
+    if (game_move(&sim, moves[i]) == MOVE_PUSH) {
+      /* The player now stands where the box was. */
+      app->hint_shown = true;
+      app->hint_x = sim.player_x;
+      app->hint_y = sim.player_y;
+      app->hint_dir = moves[i];
+      ui_play(SFX_FOCUS);
+      return;
+    }
   }
 }
 
@@ -565,11 +668,13 @@ static void start_par(App *app, int level) {
 
 void play_poll(App *app) {
   poll_solver(app);
+  poll_hint(app);
   poll_par(app);
 }
 
 void play_shutdown(App *app) {
   clear_queue(app);
+  clear_hint(app);
   solver_job_cancel(app->par_job);
   app->par_job = NULL;
 }
@@ -578,6 +683,7 @@ static void undo(App *app) {
   play_stop(app);
   if (game_undo(&app->game)) {
     ui_play(SFX_UNDO);
+    clear_hint(app);
   }
 }
 
@@ -585,6 +691,7 @@ static void redo(App *app) {
   play_stop(app);
   if (game_redo(&app->game)) {
     ui_play(SFX_UNDO);
+    clear_hint(app);
   }
 }
 
@@ -732,6 +839,8 @@ static bool update_commands(App *app) {
     undo(app);
   } else if (IsKeyPressed(KEY_TAB)) {
     toggle_solver(app);
+  } else if (IsKeyPressed(KEY_G) && !ctrl) {
+    request_hint(app);
   }
 
   return app->level != level || app->screen != SCREEN_PLAY;
@@ -882,6 +991,10 @@ static void draw_hud(App *app) {
     x += ui_chip("AUTO-PLAY", x, chip_y, COLOR_TARGET) + 8.0f;
   }
 
+  if (app->hint_job != NULL) {
+    x += ui_chip("THINKING...", x, chip_y, COLOR_HINT) + 8.0f;
+  }
+
   if (app->instant) {
     ui_chip("INSTANT", x, chip_y, UI_INK_MUTED);
   }
@@ -917,6 +1030,7 @@ typedef enum {
   TOOL_UNDO,
   TOOL_REDO,
   TOOL_RESTART,
+  TOOL_HINT,
   TOOL_SOLVE,
   TOOL_HELP,
   TOOL_COUNT,
@@ -928,6 +1042,7 @@ static void draw_toolbar(App *app) {
       {.label = "Undo", .key = "Z", .color = UI_GREY, .text_size = 16.0f},
       {.label = "Redo", .key = "Y", .color = UI_GREY, .text_size = 16.0f},
       {.label = "Restart", .key = "R", .color = UI_GREY, .text_size = 16.0f},
+      {.label = "Hint", .key = "G", .color = UI_GREY, .text_size = 16.0f},
       {.label = solving ? "Stop" : "Solve",
        .key = "Tab",
        .color = solving ? UI_YELLOW : UI_BLUE,
@@ -959,6 +1074,9 @@ static void draw_toolbar(App *app) {
         break;
       case TOOL_RESTART:
         play_restart(app);
+        break;
+      case TOOL_HINT:
+        request_hint(app);
         break;
       case TOOL_SOLVE:
         toggle_solver(app);

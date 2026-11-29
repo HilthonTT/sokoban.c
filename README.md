@@ -13,6 +13,7 @@ A box-pushing puzzle game written in C11.
 - Custom levels: load XSB packs from a `levels` folder, the clipboard, a dropped file or the command line.
 - Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
 - A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back, searching in the background so the game never freezes.
+- Hints (`G`): the solver points out the next box to push and which way, without playing the rest.
 - Undo and redo, instant-move mode, zoom and pan, and sound effects.
 
 | Main menu                     | Level select                              |
@@ -70,6 +71,7 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal.
 | `R`                                  | restart level                               |
 | `N` / `P`, `]` / `[`                 | next / previous level                       |
 | `Ctrl+]` / `Ctrl+[`                  | next / previous unsolved level              |
+| `G`                                  | hint: show the next push                    |
 | `Tab`                                | solve and play the solution (again to stop) |
 | `I`                                  | toggle instant moves                        |
 | `M`                                  | toggle sound                                |
@@ -87,7 +89,7 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal.
 | -------------------------------- | -------------------------- |
 | ![Auto move](docs/auto_move.gif) | ![Solver](docs/solver.gif) |
 
-The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. It runs on a background thread, so the game keeps drawing while it thinks and `Tab` stops it at any time.
+The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. It runs on a background thread, so the game keeps drawing while it thinks and `Tab` stops it at any time. A hint (`G`) runs the same search and shows only its first push. Hints do not stop a solution from being recorded.
 
 ### Progress and stars
 

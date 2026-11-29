@@ -76,11 +76,16 @@ typedef struct {
   int queue_len;
   int queue_pos;
   bool auto_solving;
-  /* Background searches: the full solution for Tab, and the par for a
-     level just solved for the first time. */
+  /* Background searches: the full solution for Tab, the next push for a
+     hint, and the par for a level just solved for the first time. */
   SolverJob *solve_job;
+  SolverJob *hint_job;
   SolverJob *par_job;
   int par_level;
+  bool hint_shown;
+  int hint_x;
+  int hint_y;
+  Direction hint_dir;
   bool selected;
   int sel_x;
   int sel_y;
