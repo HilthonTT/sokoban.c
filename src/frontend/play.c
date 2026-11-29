@@ -1,6 +1,7 @@
 #include "play.h"
 
 #include "menus.h"
+#include "progress.h"
 #include "solver.h"
 #include "ui.h"
 
@@ -353,6 +354,8 @@ void play_load_level(App *app, int level) {
   app->facing = DIR_DOWN;
   app->complete = false;
   app->all_done = false;
+  app->assisted = false;
+  app->new_best = false;
   app->zoom = 1.0f;
   app->pan = (Vector2){0.0f, 0.0f};
   app->focus = -1;
@@ -491,6 +494,7 @@ static void run_solver(App *app) {
 
   start_queue(app, len);
   app->auto_solving = true;
+  app->assisted = true;
   app_message(app, TextFormat("Playing solution: %d moves", len));
 }
 
@@ -723,6 +727,26 @@ static void update(App *app, float dt) {
   run_queue(app);
 }
 
+/* Pushes in the solver's solution from the start of the level, or 0 if it
+   finds none. Not always the fewest possible, so players can beat it. */
+static int solver_par(int level) {
+  static Game game;
+  static Direction moves[QUEUE_MAX];
+
+  if (!game_load(&game, levels_get(level), NULL)) {
+    return 0;
+  }
+
+  int len = solver_solve(&game, moves, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+  for (int i = 0; i < len; i++) {
+    if (game_move(&game, moves[i]) == MOVE_BLOCKED) {
+      return 0;
+    }
+  }
+
+  return len > 0 ? game.pushes : 0;
+}
+
 static void check_complete(App *app) {
   if (app->complete && !game_is_solved(&app->game)) {
     /* Undo and redo still work on the completion dialog; once they unsolve
@@ -738,7 +762,16 @@ static void check_complete(App *app) {
   }
 
   app->complete = true;
-  app->solved[app->level] = true;
+  app->new_best = false;
+
+  if (!app->assisted) {
+    bool known = app->solved[app->level];
+    app_record_solution(app, app->game.moves, app->game.pushes,
+                        known ? 0 : solver_par(app->level));
+    /* The dialog cheers a better result, not a first solve. */
+    app->new_best = app->new_best && known;
+  }
+
   app->all_done = all_solved(app);
   app->focus = 0;
   ui_play_fanfare();
@@ -795,7 +828,14 @@ static void draw_hud(App *app) {
 
   float chip_y = top + 18.0f;
   if (app->solved[app->level]) {
-    x += ui_chip("SOLVED", x, chip_y, UI_SUCCESS) + 8.0f;
+    const float s = 26.0f;
+    for (int i = 0; i < 3; i++) {
+      ui_icon(i < app->stars[app->level] ? ICON_STAR : ICON_STAR_EMPTY,
+              (Rectangle){x, top + (CARD_H - s) / 2.0f, s, s}, WHITE);
+      x += s + 2.0f;
+    }
+
+    x += 8.0f;
   }
 
   if (app->solve_pending) {
@@ -936,14 +976,20 @@ static void draw_stat_cells(Rectangle body, float y, const char **labels,
 static void draw_complete(App *app) {
   const char *title = app->all_done ? "All levels solved!" : "Level complete!";
   Rectangle body =
-      ui_dialog(540.0f, 272.0f, title, app->all_done ? UI_YELLOW : UI_GREEN);
+      ui_dialog(540.0f, 300.0f, title, app->all_done ? UI_YELLOW : UI_GREEN);
   float cx = body.x + body.width / 2.0f;
+  const ProgressRecord *best =
+      progress_find(progress_key(levels_get(app->level)));
+  int earned = app->assisted
+                   ? 0
+                   : progress_stars_for(app->game.pushes,
+                                        best != NULL ? best->par : 0);
 
   float star = 44.0f;
   for (int i = -1; i <= 1; i++) {
     float lift = i == 0 ? 10.0f : 0.0f;
     float s = i == 0 ? star * 1.25f : star;
-    ui_icon(ICON_STAR,
+    ui_icon(i + 1 < earned ? ICON_STAR : ICON_STAR_EMPTY,
             (Rectangle){cx + (float)i * star * 1.15f - s / 2.0f,
                         body.y - 64.0f - s * 0.55f - lift, s, s},
             WHITE);
@@ -960,6 +1006,20 @@ static void draw_complete(App *app) {
   const char *labels[3] = {"LEVEL", "MOVES", "PUSHES"};
   const char *values[3] = {level, moves, pushes};
   draw_stat_cells(body, body.y + 26.0f, labels, values, 3);
+
+  char note[96];
+  if (app->assisted) {
+    snprintf(note, sizeof(note), "Solved with the solver, so not recorded");
+  } else if (best != NULL) {
+    snprintf(note, sizeof(note), "%sBest %d moves, %d pushes  -  Par %d pushes",
+             app->new_best ? "New best!  " : "",
+             best->moves, best->pushes, best->par);
+  } else {
+    note[0] = '\0';
+  }
+
+  ui_text_centered(note, cx, body.y + 108.0f, TEXT_BODY, FONT_BODY,
+                   UI_INK_MUTED);
 
   bool last = app->level + 1 >= levels_count();
   bool nav = app_nav(app, 3);

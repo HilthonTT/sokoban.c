@@ -6,6 +6,7 @@
 
 #include <raylib.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 enum {
   QUEUE_MAX = 8192,
@@ -52,7 +53,13 @@ typedef struct {
   bool quit;
   bool started;
   bool instant;
+  /* Saved progress for each loaded level, kept in step with progress.h by
+     app_sync_progress. */
   bool solved[LEVELS_MAX];
+  unsigned char stars[LEVELS_MAX];
+  int synced;
+  /* Where progress is saved, empty to not save it. */
+  char progress_path[PATH_MAX_LEN];
 
   /* Playing */
   Game game;
@@ -61,6 +68,9 @@ typedef struct {
   Animation anim;
   bool complete;
   bool all_done;
+  /* The solver played moves in this attempt, so it is not recorded. */
+  bool assisted;
+  bool new_best;
   Direction queue[QUEUE_MAX];
   int queue_len;
   int queue_pos;
@@ -88,6 +98,15 @@ typedef struct {
 } App;
 
 void app_message(App *app, const char *text);
+
+/* The per-user data folder, such as ~/.local/share/sokobani. */
+void app_data_dir(char *out, size_t size);
+
+/* Reads saved progress for levels loaded since the last call. */
+void app_sync_progress(App *app);
+
+/* Records a solution of the current level and saves progress. */
+void app_record_solution(App *app, int moves, int pushes, int par);
 
 /* Switches screen and resets keyboard focus. */
 void app_show(App *app, Screen screen);

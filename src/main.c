@@ -2,6 +2,7 @@
 #include "levels.h"
 #include "menus.h"
 #include "play.h"
+#include "progress.h"
 #include "textfile.h"
 #include "ui.h"
 
@@ -27,6 +28,81 @@ void app_message(App *app, const char *text) {
   snprintf(app->message, sizeof(app->message), "%s", text);
   app->message_time = MESSAGE_DURATION;
 }
+
+void app_data_dir(char *out, size_t size) {
+#if defined(_WIN32)
+  const char *base = getenv("APPDATA");
+  snprintf(out, size, "%s\\sokobani", base != NULL ? base : ".");
+#else
+  const char *xdg = getenv("XDG_DATA_HOME");
+  const char *home = getenv("HOME");
+
+  if (xdg != NULL && xdg[0] != '\0') {
+    snprintf(out, size, "%s/sokobani", xdg);
+  } else {
+#if defined(__APPLE__)
+    snprintf(out, size, "%s/Library/Application Support/sokobani",
+             home != NULL ? home : ".");
+#else
+    snprintf(out, size, "%s/.local/share/sokobani", home != NULL ? home : ".");
+#endif
+  }
+#endif
+}
+
+static void sync_level(App *app, int level) {
+  const ProgressRecord *record = progress_find(progress_key(levels_get(level)));
+  app->solved[level] = record != NULL;
+  app->stars[level] = (unsigned char)progress_stars(record);
+}
+
+void app_sync_progress(App *app) {
+  for (int i = app->synced; i < levels_count(); i++) {
+    sync_level(app, i);
+  }
+
+  app->synced = levels_count();
+}
+
+void app_record_solution(App *app, int moves, int pushes, int par) {
+  app->new_best = progress_record(progress_key(levels_get(app->level)), moves,
+                                  pushes, par);
+  sync_level(app, app->level);
+
+  if (!app->new_best || app->progress_path[0] == '\0') {
+    return;
+  }
+
+  char dir[PATH_MAX_LEN];
+  app_data_dir(dir, sizeof(dir));
+  MakeDirectory(dir);
+
+  if (!progress_save(app->progress_path)) {
+    app_message(app, "Could not save your progress");
+  }
+}
+
+#ifndef SOKOBANI_CAPTURE
+static void load_progress(App *app) {
+  char dir[PATH_MAX_LEN - 16];
+  app_data_dir(dir, sizeof(dir));
+#if defined(_WIN32)
+  snprintf(app->progress_path, sizeof(app->progress_path), "%s\\progress.txt",
+           dir);
+#else
+  snprintf(app->progress_path, sizeof(app->progress_path), "%s/progress.txt",
+           dir);
+#endif
+
+  if (!progress_load(app->progress_path)) {
+    fprintf(stderr,
+            "sokobani: %s is not a progress file this version can read; "
+            "progress will not be saved\n",
+            app->progress_path);
+    app->progress_path[0] = '\0';
+  }
+}
+#endif
 
 void app_show(App *app, Screen screen) {
   app->screen = screen;
@@ -157,6 +233,7 @@ static void draw_screen(App *app, float dt, bool interactive) {
    the key that opened it does not also close it. */
 static void frame(App *app, float dt) {
   ui_begin_frame(dt);
+  app_sync_progress(app);
   if (app->message_time > 0.0f) {
     app->message_time -= dt;
   }
@@ -263,6 +340,12 @@ int main(int argc, char **argv) {
   SetTargetFPS(60);
   SetExitKey(KEY_NULL);
   ui_load();
+#ifndef SOKOBANI_CAPTURE
+  /* Capture builds record the README media from a fresh start and leave the
+     player's progress alone. */
+  load_progress(&app);
+#endif
+  app_sync_progress(&app);
 
   app_show(&app, SCREEN_MENU);
   if (level >= 0) {

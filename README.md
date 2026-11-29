@@ -8,7 +8,8 @@ A box-pushing puzzle game written in C11.
 ![sokobani gameplay](docs/screenshot.png)
 
 - 30 built-in levels that ramp up from a single crate to seven, every one checked against the solver in the test suite.
-- A main menu, a level select that tracks which levels you have solved this session, and a pause menu.
+- A main menu, a level select that shows which levels you have solved and how many stars each earned, and a pause menu.
+- Saved progress: your best moves and pushes for every level you solve, kept between runs.
 - Custom levels: load XSB packs from a `levels` folder, the clipboard, a dropped file or the command line.
 - Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
 - A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back.
@@ -20,7 +21,7 @@ A box-pushing puzzle game written in C11.
 
 ## Download
 
-Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon) are on the [releases page](https://github.com/HilthonTT/sokobani.c/releases/latest). Unpack the archive and run `sokobani` (`sokobani.exe` on Windows). It needs nothing else: the assets are built into the program, and it changes nothing on your system except the user levels folder described under [Custom levels](#custom-levels).
+Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon) are on the [releases page](https://github.com/HilthonTT/sokobani.c/releases/latest). Unpack the archive and run `sokobani` (`sokobani.exe` on Windows). It needs nothing else: the assets are built into the program, and it changes nothing on your system except its data folder, which holds the user levels described under [Custom levels](#custom-levels) and your [saved progress](#progress-and-stars).
 
 The binaries are built by GitHub Actions from the release tag and are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you run them. Each release lists SHA-256 checksums, and `gh attestation verify <file> --repo HilthonTT/sokobani.c` checks that a file came from this repository's build.
 
@@ -88,6 +89,18 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal.
 
 The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions.
 
+### Progress and stars
+
+Solving a level records your best move count and best push count, each kept separately. Stars rate your best push count against the level's par, the fewest pushes known for it: the solver works out a par the first time you solve a level, and if you beat it, your result becomes the new par.
+
+| Stars | Pushes                                              |
+| ----- | --------------------------------------------------- |
+| 3     | at or under par                                     |
+| 2     | within a quarter over par (at least 2 pushes over)  |
+| 1     | anything more                                       |
+
+A level finished with the solver's help (`Tab`) is not recorded; restart it to try on your own. Progress is saved to `progress.txt` in the data folder: `~/.local/share/sokobani` on Linux (or `$XDG_DATA_HOME/sokobani`), `~/Library/Application Support/sokobani` on macOS, and `%APPDATA%\sokobani` on Windows. Delete it to start over. Levels are identified by their layout, so records follow a level whichever pack it is loaded from.
+
 ### Custom levels
 
 Open **Custom levels** from the main menu to see the level files the game found. It looks for `.xsb`, `.sok` and `.txt` files in:
@@ -95,7 +108,7 @@ Open **Custom levels** from the main menu to see the level files the game found.
 - `levels/` in the current directory. The repository ships `levels/examples.xsb`, which also documents the format.
 - your user levels folder: `~/.local/share/sokobani/levels` on Linux (or `$XDG_DATA_HOME/sokobani/levels`), `~/Library/Application Support/sokobani/levels` on macOS, and `%APPDATA%\sokobani\levels` on Windows. **Open folder** creates and opens it.
 
-Pick a file to load it as a pack; its levels get their own tab in the level select. A file can hold any number of levels in XSB notation, and a `Title:` line before or after a board names the level. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels and solved marks last for the session only.
+Pick a file to load it as a pack; its levels get their own tab in the level select. A file can hold any number of levels in XSB notation, and a `Title:` line before or after a board names the level. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels last for the session only, but your progress on them is saved, so it comes back when you load the same levels again.
 
 ## Credits
 

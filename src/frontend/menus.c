@@ -259,12 +259,14 @@ void levels_show(App *app) {
   app_show(app, SCREEN_LEVELS);
 }
 
-static int solved_in_pack(const App *app, int pack) {
+static int solved_in_pack(const App *app, int pack, int *stars) {
   int first = levels_pack_first(pack);
   int count = 0;
+  *stars = 0;
 
   for (int i = 0; i < levels_pack_size(pack); i++) {
     count += app->solved[first + i] ? 1 : 0;
+    *stars += app->stars[first + i];
   }
 
   return count;
@@ -409,9 +411,11 @@ void levels_screen(App *app, bool interactive) {
   }
 
   screen_title("Select level", 28.0f);
-  char progress[48];
-  snprintf(progress, sizeof(progress), "%d / %d solved",
-           solved_in_pack(app, app->pack), size);
+  char progress[64];
+  int stars = 0;
+  int solved_count = solved_in_pack(app, app->pack, &stars);
+  snprintf(progress, sizeof(progress), "%d / %d solved, %d / %d stars",
+           solved_count, size, stars, 3 * size);
   ui_text(progress, sw - 24.0f - ui_text_width(progress, TEXT_BODY, FONT_BODY),
           38.0f, TEXT_BODY, FONT_BODY, ColorAlpha(UI_WHITE, 0.8f));
   if (interactive && back_button()) {
@@ -473,10 +477,14 @@ void levels_screen(App *app, bool interactive) {
 
     bool hit = ui_button(r, &b) || (activate && app->focus == i);
     if (solved) {
-      float s = roundf(cell * 0.34f);
-      ui_icon(ICON_STAR,
-              (Rectangle){r.x + r.width - s * 0.75f, r.y - s * 0.3f, s, s},
-              WHITE);
+      float s = roundf(cell * 0.26f);
+      float sx = r.x + (r.width - 3.0f * s) / 2.0f;
+      for (int k = 0; k < 3; k++) {
+        ui_icon(k < app->stars[level] ? ICON_STAR : ICON_STAR_EMPTY,
+                (Rectangle){sx + (float)k * s, r.y + r.height - s * 0.6f, s,
+                            s},
+                WHITE);
+      }
     }
 
     if (hit) {
@@ -516,24 +524,12 @@ void levels_screen(App *app, bool interactive) {
 /* ---- Custom levels ------------------------------------------------------ */
 
 static void user_folder(char *out, size_t size) {
+  char dir[PATH_MAX_LEN];
+  app_data_dir(dir, sizeof(dir));
 #if defined(_WIN32)
-  const char *base = getenv("APPDATA");
-  snprintf(out, size, "%s\\sokobani\\levels", base != NULL ? base : ".");
+  snprintf(out, size, "%s\\levels", dir);
 #else
-  const char *xdg = getenv("XDG_DATA_HOME");
-  const char *home = getenv("HOME");
-
-  if (xdg != NULL && xdg[0] != '\0') {
-    snprintf(out, size, "%s/sokobani/levels", xdg);
-  } else {
-#if defined(__APPLE__)
-    snprintf(out, size, "%s/Library/Application Support/sokobani/levels",
-             home != NULL ? home : ".");
-#else
-    snprintf(out, size, "%s/.local/share/sokobani/levels",
-             home != NULL ? home : ".");
-#endif
-  }
+  snprintf(out, size, "%s/levels", dir);
 #endif
 }
 
