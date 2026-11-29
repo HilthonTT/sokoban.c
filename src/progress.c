@@ -13,8 +13,7 @@ static int record_count = 0;
 uint64_t progress_key(const char *level) {
   uint64_t hash = 0xcbf29ce484222325ULL;
 
-  for (const unsigned char *c = (const unsigned char *)level; *c != '\0';
-       c++) {
+  for (const unsigned char *c = (const unsigned char *)level; *c != '\0'; c++) {
     hash ^= *c;
     hash *= 0x100000001b3ULL;
   }

@@ -980,10 +980,9 @@ static void draw_complete(App *app) {
   float cx = body.x + body.width / 2.0f;
   const ProgressRecord *best =
       progress_find(progress_key(levels_get(app->level)));
-  int earned = app->assisted
-                   ? 0
-                   : progress_stars_for(app->game.pushes,
-                                        best != NULL ? best->par : 0);
+  int earned = app->assisted ? 0
+                             : progress_stars_for(app->game.pushes,
+                                                  best != NULL ? best->par : 0);
 
   float star = 44.0f;
   for (int i = -1; i <= 1; i++) {
@@ -1012,8 +1011,8 @@ static void draw_complete(App *app) {
     snprintf(note, sizeof(note), "Solved with the solver, so not recorded");
   } else if (best != NULL) {
     snprintf(note, sizeof(note), "%sBest %d moves, %d pushes  -  Par %d pushes",
-             app->new_best ? "New best!  " : "",
-             best->moves, best->pushes, best->par);
+             app->new_best ? "New best!  " : "", best->moves, best->pushes,
+             best->par);
   } else {
     note[0] = '\0';
   }

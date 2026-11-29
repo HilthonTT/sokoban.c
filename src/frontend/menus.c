@@ -481,8 +481,7 @@ void levels_screen(App *app, bool interactive) {
       float sx = r.x + (r.width - 3.0f * s) / 2.0f;
       for (int k = 0; k < 3; k++) {
         ui_icon(k < app->stars[level] ? ICON_STAR : ICON_STAR_EMPTY,
-                (Rectangle){sx + (float)k * s, r.y + r.height - s * 0.6f, s,
-                            s},
+                (Rectangle){sx + (float)k * s, r.y + r.height - s * 0.6f, s, s},
                 WHITE);
       }
     }
@@ -524,7 +523,7 @@ void levels_screen(App *app, bool interactive) {
 /* ---- Custom levels ------------------------------------------------------ */
 
 static void user_folder(char *out, size_t size) {
-  char dir[PATH_MAX_LEN];
+  char dir[PATH_MAX_LEN - 16];
   app_data_dir(dir, sizeof(dir));
 #if defined(_WIN32)
   snprintf(out, size, "%s\\levels", dir);

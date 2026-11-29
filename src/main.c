@@ -65,8 +65,8 @@ void app_sync_progress(App *app) {
 }
 
 void app_record_solution(App *app, int moves, int pushes, int par) {
-  app->new_best = progress_record(progress_key(levels_get(app->level)), moves,
-                                  pushes, par);
+  app->new_best =
+      progress_record(progress_key(levels_get(app->level)), moves, pushes, par);
   sync_level(app, app->level);
 
   if (!app->new_best || app->progress_path[0] == '\0') {
