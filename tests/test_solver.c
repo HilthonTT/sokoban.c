@@ -51,12 +51,43 @@ static void test_node_limit(void) {
   EXPECT_EQ(solver_solve(&game, moves, 2, SOLVER_DEFAULT_NODES), -1);
 }
 
+static void test_job(void) {
+  EXPECT(game_load(&game, levels_get(6), NULL));
+  SolverJob *job = solver_job_start(&game, 8192, SOLVER_DEFAULT_NODES);
+  EXPECT(job != NULL);
+  while (!solver_job_done(job)) {
+  }
+
+  int len = solver_job_finish(job, moves);
+  EXPECT(len > 0);
+  for (int i = 0; i < len; i++) {
+    EXPECT(game_move(&game, moves[i]) != MOVE_BLOCKED);
+  }
+
+  EXPECT(game_is_solved(&game));
+}
+
+static void test_job_cancel(void) {
+  /* Cannot be solved, so the search runs until it is cancelled or hits the
+     node limit. */
+  EXPECT(game_load(&game,
+                   "##########\n#@       #\n# $ $ $  #\n#  $ $ $ #\n"
+                   "# $$     #\n#........#\n##########\n",
+                   NULL));
+  SolverJob *job = solver_job_start(&game, 8192, 50000000);
+  EXPECT(job != NULL);
+  solver_job_cancel(job);
+  solver_job_cancel(NULL);
+}
+
 int main(void) {
   RUN_TEST(test_solves_builtin_levels);
   RUN_TEST(test_solves_from_midgame);
   RUN_TEST(test_already_solved);
   RUN_TEST(test_unsolvable);
   RUN_TEST(test_node_limit);
+  RUN_TEST(test_job);
+  RUN_TEST(test_job_cancel);
 
   return TEST_REPORT();
 }

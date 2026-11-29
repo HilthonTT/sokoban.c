@@ -319,7 +319,8 @@ static void clear_queue(App *app) {
   app->queue_len = 0;
   app->queue_pos = 0;
   app->auto_solving = false;
-  app->solve_pending = false;
+  solver_job_cancel(app->solve_job);
+  app->solve_job = NULL;
 }
 
 static void clear_selection(App *app) {
@@ -482,10 +483,14 @@ static void run_queue(App *app) {
   }
 }
 
-static void run_solver(App *app) {
-  app->solve_pending = false;
-  int len =
-      solver_solve(&app->game, app->queue, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+static void poll_solver(App *app) {
+  if (app->solve_job == NULL || !solver_job_done(app->solve_job)) {
+    return;
+  }
+
+  int len = solver_job_finish(app->solve_job, app->queue);
+  app->solve_job = NULL;
+
   if (len <= 0) {
     ui_play(SFX_ERROR);
     app_message(app, "No solution found from this position");
@@ -499,7 +504,7 @@ static void run_solver(App *app) {
 }
 
 static void toggle_solver(App *app) {
-  if (app->auto_solving || app->solve_pending) {
+  if (app->auto_solving || app->solve_job != NULL) {
     clear_queue(app);
     app_message(app, "Solution stopped");
     return;
@@ -511,8 +516,62 @@ static void toggle_solver(App *app) {
 
   clear_selection(app);
   clear_queue(app);
-  app->solve_pending = true;
-  app_message(app, "Solving...");
+  app->solve_job =
+      solver_job_start(&app->game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+  if (app->solve_job == NULL) {
+    ui_play(SFX_ERROR);
+    app_message(app, "Not enough memory to search");
+  }
+}
+
+/* The pushes in the par search's solution from the start of the level. */
+static void poll_par(App *app) {
+  static Direction moves[QUEUE_MAX];
+  static Game game;
+
+  if (app->par_job == NULL || !solver_job_done(app->par_job)) {
+    return;
+  }
+
+  int len = solver_job_finish(app->par_job, moves);
+  app->par_job = NULL;
+
+  if (len <= 0 || !game_load(&game, levels_get(app->par_level), NULL)) {
+    return;
+  }
+
+  for (int i = 0; i < len; i++) {
+    if (game_move(&game, moves[i]) == MOVE_BLOCKED) {
+      return;
+    }
+  }
+
+  app_record_par(app, app->par_level, game.pushes);
+}
+
+/* Works out the level's par in the background. The solver's solution is
+   not always the fewest pushes possible, so players can beat it. */
+static void start_par(App *app, int level) {
+  static Game game;
+
+  solver_job_cancel(app->par_job);
+  app->par_job = NULL;
+
+  if (game_load(&game, levels_get(level), NULL)) {
+    app->par_job = solver_job_start(&game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+    app->par_level = level;
+  }
+}
+
+void play_poll(App *app) {
+  poll_solver(app);
+  poll_par(app);
+}
+
+void play_shutdown(App *app) {
+  clear_queue(app);
+  solver_job_cancel(app->par_job);
+  app->par_job = NULL;
 }
 
 static void undo(App *app) {
@@ -686,10 +745,6 @@ static void update(App *app, float dt) {
     }
   }
 
-  if (app->solve_pending) {
-    run_solver(app);
-  }
-
   update_view(app);
   if (IsKeyPressed(KEY_ESCAPE)) {
     app_open_overlay(app, OVERLAY_PAUSE);
@@ -727,26 +782,6 @@ static void update(App *app, float dt) {
   run_queue(app);
 }
 
-/* Pushes in the solver's solution from the start of the level, or 0 if it
-   finds none. Not always the fewest possible, so players can beat it. */
-static int solver_par(int level) {
-  static Game game;
-  static Direction moves[QUEUE_MAX];
-
-  if (!game_load(&game, levels_get(level), NULL)) {
-    return 0;
-  }
-
-  int len = solver_solve(&game, moves, QUEUE_MAX, SOLVER_DEFAULT_NODES);
-  for (int i = 0; i < len; i++) {
-    if (game_move(&game, moves[i]) == MOVE_BLOCKED) {
-      return 0;
-    }
-  }
-
-  return len > 0 ? game.pushes : 0;
-}
-
 static void check_complete(App *app) {
   if (app->complete && !game_is_solved(&app->game)) {
     /* Undo and redo still work on the completion dialog; once they unsolve
@@ -766,10 +801,13 @@ static void check_complete(App *app) {
 
   if (!app->assisted) {
     bool known = app->solved[app->level];
-    app_record_solution(app, app->game.moves, app->game.pushes,
-                        known ? 0 : solver_par(app->level));
+    app_record_solution(app, app->game.moves, app->game.pushes, 0);
     /* The dialog cheers a better result, not a first solve. */
     app->new_best = app->new_best && known;
+
+    if (!known) {
+      start_par(app, app->level);
+    }
   }
 
   app->all_done = all_solved(app);
@@ -838,7 +876,7 @@ static void draw_hud(App *app) {
     x += 8.0f;
   }
 
-  if (app->solve_pending) {
+  if (app->solve_job != NULL) {
     x += ui_chip("SOLVING...", x, chip_y, COLOR_TARGET) + 8.0f;
   } else if (app->auto_solving) {
     x += ui_chip("AUTO-PLAY", x, chip_y, COLOR_TARGET) + 8.0f;
@@ -885,7 +923,7 @@ typedef enum {
 } Tool;
 
 static void draw_toolbar(App *app) {
-  bool solving = app->auto_solving || app->solve_pending;
+  bool solving = app->auto_solving || app->solve_job != NULL;
   const UiButton tools[TOOL_COUNT] = {
       {.label = "Undo", .key = "Z", .color = UI_GREY, .text_size = 16.0f},
       {.label = "Redo", .key = "Y", .color = UI_GREY, .text_size = 16.0f},
@@ -980,9 +1018,11 @@ static void draw_complete(App *app) {
   float cx = body.x + body.width / 2.0f;
   const ProgressRecord *best =
       progress_find(progress_key(levels_get(app->level)));
-  int earned = app->assisted ? 0
-                             : progress_stars_for(app->game.pushes,
-                                                  best != NULL ? best->par : 0);
+  bool par_pending = app->par_job != NULL && app->par_level == app->level;
+  int earned =
+      app->assisted || par_pending
+          ? 0
+          : progress_stars_for(app->game.pushes, best != NULL ? best->par : 0);
 
   float star = 44.0f;
   for (int i = -1; i <= 1; i++) {
@@ -1009,6 +1049,10 @@ static void draw_complete(App *app) {
   char note[96];
   if (app->assisted) {
     snprintf(note, sizeof(note), "Solved with the solver, so not recorded");
+  } else if (best != NULL && par_pending) {
+    snprintf(note, sizeof(note),
+             "Best %d moves, %d pushes  -  Working out par...", best->moves,
+             best->pushes);
   } else if (best != NULL) {
     snprintf(note, sizeof(note), "%sBest %d moves, %d pushes  -  Par %d pushes",
              app->new_best ? "New best!  " : "", best->moves, best->pushes,

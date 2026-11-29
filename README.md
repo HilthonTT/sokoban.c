@@ -12,7 +12,7 @@ A box-pushing puzzle game written in C11.
 - Saved progress: your best moves and pushes for every level you solve, kept between runs.
 - Custom levels: load XSB packs from a `levels` folder, the clipboard, a dropped file or the command line.
 - Keyboard or full mouse control: click a cell to walk there, click a box to see where it can go, then click a highlighted cell to push it there.
-- A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back.
+- A built-in solver (`Tab`) that solves the current level from where you are and plays the solution back, searching in the background so the game never freezes.
 - Undo and redo, instant-move mode, zoom and pan, and sound effects.
 
 | Main menu                     | Level select                              |
@@ -87,7 +87,7 @@ Push every crate onto a goal marker. A crate turns green when it sits on a goal.
 | -------------------------------- | -------------------------- |
 | ![Auto move](docs/auto_move.gif) | ![Solver](docs/solver.gif) |
 
-The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions.
+The solver searches box pushes best-first with simple deadlock pruning. It handles small levels quickly and gives up on large ones after a fixed number of positions. It runs on a background thread, so the game keeps drawing while it thinks and `Tab` stops it at any time.
 
 ### Progress and stars
 
@@ -99,7 +99,7 @@ Solving a level records your best move count and best push count, each kept sepa
 | 2     | within a quarter over par (at least 2 pushes over)  |
 | 1     | anything more                                       |
 
-A level finished with the solver's help (`Tab`) is not recorded; restart it to try on your own. Progress is saved to `progress.txt` in the data folder: `~/.local/share/sokobani` on Linux (or `$XDG_DATA_HOME/sokobani`), `~/Library/Application Support/sokobani` on macOS, and `%APPDATA%\sokobani` on Windows. Delete it to start over. Levels are identified by their layout, so records follow a level whichever pack it is loaded from.
+A level finished with the solver's help (`Tab`) is not recorded; restart it to try on your own. The par of a level you solve for the first time is worked out in the background, and the dialog shows your stars once it is known. Progress is saved to `progress.txt` in the data folder: `~/.local/share/sokobani` on Linux (or `$XDG_DATA_HOME/sokobani`), `~/Library/Application Support/sokobani` on macOS, and `%APPDATA%\sokobani` on Windows. Delete it to start over. Levels are identified by their layout, so records follow a level whichever pack it is loaded from.
 
 ### Custom levels
 

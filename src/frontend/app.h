@@ -3,6 +3,7 @@
 
 #include "game.h"
 #include "levels.h"
+#include "solver.h"
 
 #include <raylib.h>
 #include <stdbool.h>
@@ -75,7 +76,11 @@ typedef struct {
   int queue_len;
   int queue_pos;
   bool auto_solving;
-  bool solve_pending;
+  /* Background searches: the full solution for Tab, and the par for a
+     level just solved for the first time. */
+  SolverJob *solve_job;
+  SolverJob *par_job;
+  int par_level;
   bool selected;
   int sel_x;
   int sel_y;
@@ -107,6 +112,10 @@ void app_sync_progress(App *app);
 
 /* Records a solution of the current level and saves progress. */
 void app_record_solution(App *app, int moves, int pushes, int par);
+
+/* Lowers the stored par of level to par if that is fewer pushes, and saves
+   progress. */
+void app_record_par(App *app, int level, int par);
 
 /* Switches screen and resets keyboard focus. */
 void app_show(App *app, Screen screen);

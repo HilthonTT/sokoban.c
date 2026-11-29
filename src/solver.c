@@ -1,5 +1,6 @@
 #include "solver.h"
 
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +12,8 @@ enum {
   NO_DIST = 0xFFFF,
   HEURISTIC_WEIGHT = 2,
   MAX_STATE_BYTES = 64 * 1024 * 1024,
+  /* Positions expanded between checks of the cancel flag. */
+  CANCEL_INTERVAL = 256,
 };
 
 static const int STEP[4] = {-W, W, -1, 1};
@@ -36,6 +39,14 @@ typedef struct {
   int *heap;
   int *heap_key;
   int heap_len;
+
+  const atomic_bool *cancel;
+  /* Scratch space, kept here rather than in statics so searches can run on
+     several threads at once. */
+  bool occupied[CELLS];
+  bool seen[CELLS];
+  bool region[CELLS];
+  Game sim;
 } Solver;
 
 /* Flood fill for the player. Returns the smallest reachable cell, which
@@ -320,14 +331,15 @@ static void solver_free(Solver *s) {
 
 /* Best-first search over box pushes. Returns the solved node or -1. */
 static int search(Solver *s, const Game *game) {
-  static bool occupied[CELLS];
-  static bool seen[CELLS];
+  bool *occupied = s->occupied;
+  bool *seen = s->seen;
+  int expanded = 0;
   uint16_t boxes[MAX_BOXES];
   uint16_t next[MAX_BOXES];
   int n = 0;
   bool added = false;
 
-  memset(occupied, 0, sizeof(occupied));
+  memset(occupied, 0, CELLS);
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
       if (game->boxes[y][x]) {
@@ -360,6 +372,11 @@ static int search(Solver *s, const Game *game) {
   heap_push(s, root, heuristic(s, boxes, n));
 
   while (s->heap_len > 0) {
+    if (s->cancel != NULL && ++expanded % CANCEL_INTERVAL == 0 &&
+        atomic_load(s->cancel)) {
+      return -1;
+    }
+
     int node = heap_pop(s);
     memcpy(boxes, node_boxes(s, node), (size_t)n * sizeof(boxes[0]));
 
@@ -367,7 +384,7 @@ static int search(Solver *s, const Game *game) {
       return node;
     }
 
-    memset(occupied, 0, sizeof(occupied));
+    memset(occupied, 0, CELLS);
     for (int i = 0; i < n; i++) {
       occupied[boxes[i]] = true;
     }
@@ -387,11 +404,10 @@ static int search(Solver *s, const Game *game) {
         occupied[target] = true;
 
         if (!square_deadlock(s, occupied, target)) {
-          static bool region[CELLS];
           memcpy(next, boxes, (size_t)n * sizeof(next[0]));
           next[i] = (uint16_t)target;
           sort_boxes(next, n);
-          player = (uint16_t)reach(s, occupied, box, region);
+          player = (uint16_t)reach(s, occupied, box, s->region);
           int child = intern(s, next, player, &added);
 
           if (child < 0) {
@@ -418,9 +434,9 @@ static int search(Solver *s, const Game *game) {
 }
 
 /* Turns the chain of pushes ending at node into player moves. */
-static int expand_moves(const Solver *s, const Game *game, int node,
-                        Direction *out, int max) {
-  static Game sim;
+static int expand_moves(Solver *s, const Game *game, int node, Direction *out,
+                        int max) {
+  Game *sim = &s->sim;
   int pushes = s->cost[node];
 
   if (pushes <= 0) {
@@ -436,14 +452,14 @@ static int expand_moves(const Solver *s, const Game *game, int node,
     chain[k] = i;
   }
 
-  sim = *game;
+  *sim = *game;
   int len = 0;
 
   for (int k = 0; k < pushes; k++) {
     int box = s->push_from[chain[k]];
     Direction dir = (Direction)s->push_dir[chain[k]];
     int added =
-        game_append_push(&sim, box % W, box / W, dir, out + len, max - len);
+        game_append_push(sim, box % W, box / W, dir, out + len, max - len);
     if (added < 0) {
       len = -1;
       break;
@@ -458,6 +474,11 @@ static int expand_moves(const Solver *s, const Game *game, int node,
 }
 
 int solver_solve(const Game *game, Direction *out, int max, int node_limit) {
+  return solver_solve_cancellable(game, out, max, node_limit, NULL);
+}
+
+int solver_solve_cancellable(const Game *game, Direction *out, int max,
+                             int node_limit, const atomic_bool *cancel) {
   if (game_is_solved(game)) {
     return 0;
   }
@@ -471,6 +492,7 @@ int solver_solve(const Game *game, Direction *out, int max, int node_limit) {
     return -1;
   }
 
+  s->cancel = cancel;
   int result = -1;
   if (solver_init(s, game, node_limit)) {
     int node = search(s, game);

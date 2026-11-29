@@ -44,6 +44,11 @@ CFLAGS   += -std=c11 $(WARNINGS)
 LDFLAGS  +=
 LDLIBS   +=
 
+# The solver runs on a background thread.
+ifndef WINDOWS
+  LDLIBS += -pthread
+endif
+
 ifeq ($(BUILD),debug)
   CFLAGS += -O0 -g3
 else ifeq ($(BUILD),release)

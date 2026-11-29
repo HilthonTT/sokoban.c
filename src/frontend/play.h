@@ -16,4 +16,10 @@ void play_restart(App *app);
 
 void pause_overlay(App *app);
 
+/* Picks up the results of background searches. Call every frame. */
+void play_poll(App *app);
+
+/* Stops every background search, before exit. */
+void play_shutdown(App *app);
+
 #endif

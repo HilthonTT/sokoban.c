@@ -64,12 +64,8 @@ void app_sync_progress(App *app) {
   app->synced = levels_count();
 }
 
-void app_record_solution(App *app, int moves, int pushes, int par) {
-  app->new_best =
-      progress_record(progress_key(levels_get(app->level)), moves, pushes, par);
-  sync_level(app, app->level);
-
-  if (!app->new_best || app->progress_path[0] == '\0') {
+static void save_progress(App *app) {
+  if (app->progress_path[0] == '\0') {
     return;
   }
 
@@ -80,6 +76,28 @@ void app_record_solution(App *app, int moves, int pushes, int par) {
   if (!progress_save(app->progress_path)) {
     app_message(app, "Could not save your progress");
   }
+}
+
+void app_record_solution(App *app, int moves, int pushes, int par) {
+  app->new_best =
+      progress_record(progress_key(levels_get(app->level)), moves, pushes, par);
+  sync_level(app, app->level);
+
+  if (app->new_best) {
+    save_progress(app);
+  }
+}
+
+void app_record_par(App *app, int level, int par) {
+  uint64_t key = progress_key(levels_get(level));
+  const ProgressRecord *record = progress_find(key);
+  if (record == NULL || par <= 0 || par >= record->par) {
+    return;
+  }
+
+  progress_record(key, record->moves, record->pushes, par);
+  sync_level(app, level);
+  save_progress(app);
 }
 
 #ifndef SOKOBANI_CAPTURE
@@ -233,6 +251,7 @@ static void draw_screen(App *app, float dt, bool interactive) {
    the key that opened it does not also close it. */
 static void frame(App *app, float dt) {
   ui_begin_frame(dt);
+  play_poll(app);
   app_sync_progress(app);
   if (app->message_time > 0.0f) {
     app->message_time -= dt;
@@ -384,6 +403,7 @@ int main(int argc, char **argv) {
     frame(&app, dt);
   }
 
+  play_shutdown(&app);
   ui_unload();
   CloseWindow();
   levels_free();
