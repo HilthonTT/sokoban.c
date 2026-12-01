@@ -24,6 +24,51 @@ static void test_solves_builtin_levels(void) {
   }
 }
 
+/* Every built-in par is the fewest pushes the exact search finds, and the
+   fast search never beats it. */
+static void test_builtin_pars(void) {
+  for (int i = 0; i < levels_builtin_count(); i++) {
+    EXPECT(game_load(&game, levels_get(i), NULL));
+    int len = solver_search(&game, SOLVER_FEWEST_PUSHES, moves, 8192,
+                            SOLVER_DEFAULT_NODES, NULL);
+    EXPECT(len > 0);
+
+    for (int k = 0; k < len; k++) {
+      EXPECT(game_move(&game, moves[k]) != MOVE_BLOCKED);
+    }
+
+    EXPECT(game_is_solved(&game));
+    EXPECT_EQ(game.pushes, levels_par(i));
+
+    EXPECT(game_load(&game, levels_get(i), NULL));
+    len = solver_solve(&game, moves, 8192, SOLVER_DEFAULT_NODES);
+    for (int k = 0; k < len; k++) {
+      game_move(&game, moves[k]);
+    }
+
+    EXPECT(game.pushes >= levels_par(i));
+  }
+
+  EXPECT_EQ(levels_par(-1), 0);
+  EXPECT_EQ(levels_par(levels_builtin_count()), 0);
+}
+
+static void test_job_fewest_pushes(void) {
+  EXPECT(game_load(&game, levels_get(29), NULL));
+  SolverJob *job =
+      solver_job_start(&game, SOLVER_FEWEST_PUSHES, 8192, SOLVER_DEFAULT_NODES);
+  EXPECT(job != NULL);
+
+  int len = solver_job_finish(job, moves);
+  EXPECT(len > 0);
+  for (int i = 0; i < len; i++) {
+    EXPECT(game_move(&game, moves[i]) != MOVE_BLOCKED);
+  }
+
+  EXPECT(game_is_solved(&game));
+  EXPECT_EQ(game.pushes, levels_par(29));
+}
+
 static void test_solves_from_midgame(void) {
   EXPECT(game_load(&game, levels_get(6), NULL));
   game_move(&game, DIR_UP);
@@ -53,7 +98,8 @@ static void test_node_limit(void) {
 
 static void test_job(void) {
   EXPECT(game_load(&game, levels_get(6), NULL));
-  SolverJob *job = solver_job_start(&game, 8192, SOLVER_DEFAULT_NODES);
+  SolverJob *job =
+      solver_job_start(&game, SOLVER_FAST, 8192, SOLVER_DEFAULT_NODES);
   EXPECT(job != NULL);
   while (!solver_job_done(job)) {
   }
@@ -74,7 +120,7 @@ static void test_job_cancel(void) {
                    "##########\n#@       #\n# $ $ $  #\n#  $ $ $ #\n"
                    "# $$     #\n#........#\n##########\n",
                    NULL));
-  SolverJob *job = solver_job_start(&game, 8192, 50000000);
+  SolverJob *job = solver_job_start(&game, SOLVER_FAST, 8192, 50000000);
   EXPECT(job != NULL);
   solver_job_cancel(job);
   solver_job_cancel(NULL);
@@ -82,11 +128,13 @@ static void test_job_cancel(void) {
 
 int main(void) {
   RUN_TEST(test_solves_builtin_levels);
+  RUN_TEST(test_builtin_pars);
   RUN_TEST(test_solves_from_midgame);
   RUN_TEST(test_already_solved);
   RUN_TEST(test_unsolvable);
   RUN_TEST(test_node_limit);
   RUN_TEST(test_job);
+  RUN_TEST(test_job_fewest_pushes);
   RUN_TEST(test_job_cancel);
 
   return TEST_REPORT();

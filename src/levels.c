@@ -302,6 +302,16 @@ static const char *const LEVELS[] = {
 
 enum { BUILTIN_COUNT = sizeof(LEVELS) / sizeof(LEVELS[0]) };
 
+/* The fewest pushes that solve each built-in level, found by an exhaustive
+   search. test_solver checks them against the solver. */
+static const int PARS[] = {
+    2,  3,  4,  5,  6,  6,  10, 8,  8,  12, 14, 17, 18, 22, 22,
+    18, 20, 19, 21, 22, 26, 28, 18, 23, 25, 26, 27, 33, 36, 47,
+};
+
+_Static_assert(sizeof(PARS) / sizeof(PARS[0]) == BUILTIN_COUNT,
+               "every built-in level needs a par");
+
 enum { BOARD_BUF = (GAME_MAX_WIDTH + 1) * GAME_MAX_HEIGHT + 1 };
 
 typedef struct {
@@ -339,6 +349,10 @@ const char *levels_get(int index) {
   }
 
   return imported[index - BUILTIN_COUNT].board;
+}
+
+int levels_par(int index) {
+  return index >= 0 && index < BUILTIN_COUNT ? PARS[index] : 0;
 }
 
 const char *levels_title(int index) {

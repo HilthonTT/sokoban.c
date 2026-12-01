@@ -797,7 +797,8 @@ static bool refuse_search(App *app) {
 }
 
 static SolverJob *start_search(App *app, const Game *game) {
-  SolverJob *job = solver_job_start(game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+  SolverJob *job =
+      solver_job_start(game, SOLVER_FAST, QUEUE_MAX, SOLVER_DEFAULT_NODES);
   if (job == NULL) {
     ui_play(SFX_ERROR);
     app_message(app, "Not enough memory to search");
@@ -891,6 +892,17 @@ static void poll_hint(App *app) {
   }
 }
 
+static void start_par_search(App *app, int level, SolverMode mode) {
+  static Game game;
+
+  if (game_load(&game, levels_get(level), NULL)) {
+    app->par_job =
+        solver_job_start(&game, mode, QUEUE_MAX, SOLVER_DEFAULT_NODES);
+    app->par_level = level;
+    app->par_mode = mode;
+  }
+}
+
 /* The pushes in the par search's solution from the start of the level. */
 static void poll_par(App *app) {
   static Direction moves[QUEUE_MAX];
@@ -902,6 +914,13 @@ static void poll_par(App *app) {
 
   int len = solver_job_finish(app->par_job, moves);
   app->par_job = NULL;
+
+  /* A level too large to find the fewest pushes for still gets the fast
+     search's par, which players may beat. */
+  if (len < 0 && app->par_mode == SOLVER_FEWEST_PUSHES) {
+    start_par_search(app, app->par_level, SOLVER_FAST);
+    return;
+  }
 
   if (len <= 0 || !game_load(&game, levels_get(app->par_level), NULL)) {
     return;
@@ -916,18 +935,12 @@ static void poll_par(App *app) {
   app_record_par(app, app->par_level, game.pushes);
 }
 
-/* Works out the level's par in the background. The solver's solution is
-   not always the fewest pushes possible, so players can beat it. */
+/* Works out an imported level's par, the fewest pushes that solve it, in
+   the background. Built-in levels have theirs in levels_par. */
 static void start_par(App *app, int level) {
-  static Game game;
-
   solver_job_cancel(app->par_job);
   app->par_job = NULL;
-
-  if (game_load(&game, levels_get(level), NULL)) {
-    app->par_job = solver_job_start(&game, QUEUE_MAX, SOLVER_DEFAULT_NODES);
-    app->par_level = level;
-  }
+  start_par_search(app, level, SOLVER_FEWEST_PUSHES);
 }
 
 void play_poll(App *app) {
@@ -1183,11 +1196,12 @@ static void check_complete(App *app) {
 
   if (!app->assisted) {
     bool known = app->solved[app->level];
-    app_record_solution(app, app->game.moves, app->game.pushes, 0);
+    int par = levels_par(app->level);
+    app_record_solution(app, app->game.moves, app->game.pushes, par);
     /* The dialog cheers a better result, not a first solve. */
     app->new_best = app->new_best && known;
 
-    if (!known) {
+    if (!known && par == 0) {
       start_par(app, app->level);
     }
   }

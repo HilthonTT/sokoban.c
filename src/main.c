@@ -59,12 +59,36 @@ static void sync_level(App *app, int level) {
   app->stars[level] = (unsigned char)progress_stars(record);
 }
 
+/* Lowers a built-in level's stored par to the known fewest pushes. Earlier
+   versions stored the solver's first solution, which was sometimes longer.
+   Returns true if the record changed. */
+static bool fix_builtin_par(int level) {
+  int par = levels_par(level);
+  uint64_t key = progress_key(levels_get(level));
+  const ProgressRecord *record = progress_find(key);
+
+  if (par <= 0 || record == NULL || record->par <= par) {
+    return false;
+  }
+
+  progress_record(key, record->moves, record->pushes, par);
+  return true;
+}
+
+static void save_progress(App *app);
+
 void app_sync_progress(App *app) {
+  bool changed = false;
   for (int i = app->synced; i < levels_count(); i++) {
+    changed = fix_builtin_par(i) || changed;
     sync_level(app, i);
   }
 
   app->synced = levels_count();
+
+  if (changed) {
+    save_progress(app);
+  }
 }
 
 static void save_progress(App *app) {

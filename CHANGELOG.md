@@ -3,6 +3,19 @@
 All notable changes to Sokobani are listed here. Versions follow the tags on
 the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
 
+## [Unreleased]
+
+### Changed
+
+- Par is now the fewest pushes that solve a level, so three stars means a
+  perfect solution. Built-in levels have their par stored, and saved stars
+  are re-rated against it. Imported levels get theirs from an exact search,
+  falling back to the fast solver's result on levels too large to search
+  fully.
+- The solver solves far more custom levels, and faster: it pairs each box
+  with its own goal when estimating the pushes left, and drops positions
+  where a box is frozen off goal against walls and other boxes.
+
 ## [1.0.1] - 2026-11-29
 
 ### Added

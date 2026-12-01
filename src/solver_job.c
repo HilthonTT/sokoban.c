@@ -12,6 +12,7 @@
 
 struct SolverJob {
   Game game;
+  SolverMode mode;
   int max;
   int node_limit;
   int result;
@@ -27,8 +28,8 @@ struct SolverJob {
 };
 
 static void run(SolverJob *job) {
-  job->result = solver_solve_cancellable(&job->game, job->moves, job->max,
-                                         job->node_limit, &job->cancel);
+  job->result = solver_search(&job->game, job->mode, job->moves, job->max,
+                              job->node_limit, &job->cancel);
   atomic_store(&job->done, true);
 }
 
@@ -62,7 +63,8 @@ static void join_thread(SolverJob *job) {
 }
 #endif
 
-SolverJob *solver_job_start(const Game *game, int max, int node_limit) {
+SolverJob *solver_job_start(const Game *game, SolverMode mode, int max,
+                            int node_limit) {
   SolverJob *job = calloc(1, sizeof(*job));
   if (job == NULL) {
     return NULL;
@@ -75,6 +77,7 @@ SolverJob *solver_job_start(const Game *game, int max, int node_limit) {
   }
 
   job->game = *game;
+  job->mode = mode;
   job->max = max;
   job->node_limit = node_limit;
   job->result = -1;

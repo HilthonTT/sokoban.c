@@ -12,6 +12,10 @@ int levels_builtin_count(void);
 
 const char *levels_get(int index);
 
+/* The fewest pushes that solve a built-in level, or 0 for an imported one,
+   whose par the solver has to work out. */
+int levels_par(int index);
+
 /* The level's title from its XSB file, or NULL if it has none. */
 const char *levels_title(int index);
 

@@ -105,6 +105,7 @@ typedef struct {
   SolverJob *hint_job;
   SolverJob *par_job;
   int par_level;
+  SolverMode par_mode;
   bool hint_shown;
   int hint_x;
   int hint_y;
