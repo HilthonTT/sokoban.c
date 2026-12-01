@@ -523,6 +523,67 @@
         }
       }
 
+      /* ---- Download ---------------------------------------------------------- */
+      .downloads {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 20px;
+      }
+      .download {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        padding: 24px 16px 20px;
+        text-align: center;
+      }
+      .download h3 {
+        margin: 0;
+        font-size: 20px;
+      }
+      .download .file {
+        margin: 0 0 12px;
+        font-size: 14px;
+        color: #4c5268;
+      }
+      .download .btn {
+        width: 100%;
+        max-width: 240px;
+      }
+      /* The card for the visitor's own system. */
+      .download .yours {
+        display: none;
+        position: absolute;
+        top: -14px;
+        padding: 5px 10px;
+        background: var(--success);
+        color: var(--white);
+        font: 400 11px/1.2 var(--display);
+        letter-spacing: 0.08em;
+        border-radius: 4px;
+        box-shadow: 0 3px 0 var(--shadow);
+      }
+      .download.is-yours .yours {
+        display: block;
+      }
+      .download.is-yours {
+        outline: 3px solid var(--success);
+        outline-offset: 4px;
+      }
+      .download-note {
+        margin: 28px auto 0;
+        max-width: 760px;
+        text-align: center;
+        font-size: 15px;
+      }
+      .download-note .label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 13px;
+        color: var(--accent);
+      }
+
       footer.wrap {
         padding-block: 40px 56px;
         text-align: center;
@@ -558,9 +619,7 @@
       </div>
 
       <div class="actions">
-        <a
-          class="btn green"
-          href="https://github.com/HilthonTT/sokobani.c/releases/latest"
+        <a class="btn green" href="#download"
           ><img src="assets/ui/icon_play.png" alt="" />DOWNLOAD</a
         >
         <a class="btn blue" href="https://github.com/HilthonTT/sokobani.c"
@@ -584,6 +643,58 @@
             alt="A level in progress: the player stands between two crates, one crate already green on its goal, with the level counter, box count and move counters along the top and undo, redo, restart, solve and controls buttons along the bottom."
           />
         </div>
+      </section>
+
+      <section class="wrap" id="download">
+        <h2>DOWNLOAD</h2>
+        <!-- The links go to the latest release; the script at the end swaps in
+             the archives themselves, which are named after the version. -->
+        <div class="downloads">
+          <div class="panel download" data-asset="windows-x86_64">
+            <span class="yours">YOUR SYSTEM</span>
+            <h3>WINDOWS</h3>
+            <p class="file">64-bit &middot; <span class="kind">.zip</span></p>
+            <a
+              class="btn"
+              href="https://github.com/HilthonTT/sokobani.c/releases/latest"
+              >DOWNLOAD</a
+            >
+          </div>
+          <div class="panel download" data-asset="macos-arm64">
+            <span class="yours">YOUR SYSTEM</span>
+            <h3>MACOS</h3>
+            <p class="file">
+              Apple Silicon &middot; <span class="kind">.tar.gz</span>
+            </p>
+            <a
+              class="btn"
+              href="https://github.com/HilthonTT/sokobani.c/releases/latest"
+              >DOWNLOAD</a
+            >
+          </div>
+          <div class="panel download" data-asset="linux-x86_64">
+            <span class="yours">YOUR SYSTEM</span>
+            <h3>LINUX</h3>
+            <p class="file">
+              64-bit &middot; <span class="kind">.tar.gz</span>
+            </p>
+            <a
+              class="btn"
+              href="https://github.com/HilthonTT/sokobani.c/releases/latest"
+              >DOWNLOAD</a
+            >
+          </div>
+        </div>
+        <p class="download-note">
+          <span class="label" id="release-name">LATEST RELEASE</span>
+          Unpack it and run <code>sokobani</code> (<code>sokobani.exe</code> on
+          Windows); nothing to install. The builds aren't code-signed, so
+          Windows SmartScreen and macOS Gatekeeper warn the first time. Each
+          <a href="https://github.com/HilthonTT/sokobani.c/releases/latest"
+            >release</a
+          >
+          lists SHA-256 checksums, or <a href="#build">build it yourself</a>.
+        </p>
       </section>
 
       <section class="wrap">
@@ -761,5 +872,56 @@ make BUILD=release
         >MIT license</a
       >.
     </footer>
+    <script>
+      (function () {
+        var cards = document.querySelectorAll(".download");
+
+        // Mark the visitor's system, when it is one of the three.
+        var ua = navigator.userAgent;
+        var os = /Windows/.test(ua)
+          ? "windows"
+          : /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua)
+            ? "macos"
+            : /Linux|X11/.test(ua) && !/Android/.test(ua)
+              ? "linux"
+              : null;
+        cards.forEach(function (card) {
+          if (os && card.dataset.asset.indexOf(os) === 0) {
+            card.classList.add("is-yours");
+            card.querySelector(".btn").classList.add("green");
+          }
+        });
+
+        // Link straight to the archives of the latest release. Without this
+        // (offline, rate-limited) the buttons open the release page.
+        fetch(
+          "https://api.github.com/repos/HilthonTT/sokobani.c/releases/latest",
+        )
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (release) {
+            if (!release || !release.assets) {
+              return;
+            }
+            document.getElementById("release-name").textContent =
+              "LATEST RELEASE: " + release.tag_name.toUpperCase();
+            cards.forEach(function (card) {
+              var asset = release.assets.find(function (a) {
+                return a.name.indexOf(card.dataset.asset) !== -1;
+              });
+              if (!asset) {
+                return;
+              }
+              card.querySelector(".btn").href = asset.browser_download_url;
+              var mb = (asset.size / 1048576).toFixed(1);
+              var ext = asset.name.endsWith(".zip") ? ".zip" : ".tar.gz";
+              card.querySelector(".kind").textContent =
+                ext + " \u00b7 " + mb + " MB";
+            });
+          })
+          .catch(function () {});
+      })();
+    </script>
   </body>
 </html>
