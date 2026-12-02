@@ -26,7 +26,9 @@ enum {
 
 static const int STEP[4] = {-W, W, -1, 1};
 
-typedef struct {
+typedef struct SolverRun Solver;
+
+struct SolverRun {
   int box_count;
   int weight;
   bool wall[CELLS];
@@ -73,7 +75,16 @@ typedef struct {
   int match_min[MAX_BOXES + 1];
   bool match_used[MAX_BOXES + 1];
   Game sim;
-} Solver;
+
+  /* The position searched from, and where the search has got to. */
+  Game start;
+  int expanded;
+  bool finished;
+  /* Already solved at the start, so the answer is no moves. */
+  bool trivial;
+  /* The solved node once finished, or -1 if there is none. */
+  int node;
+};
 
 /* Flood fill for the player. Returns the smallest reachable cell, which
    identifies the player's region. */
@@ -537,13 +548,11 @@ static void relax(Solver *s, int node, int child, bool added, int box, int d,
   }
 }
 
-/* Best-first search over box pushes. Returns the solved node or -1. */
-static int search(Solver *s, const Game *game) {
+/* Puts the start position in the heap. Returns false if the search is over
+   before it starts: no solution can exist or memory ran out. */
+static bool search_begin(Solver *s, const Game *game) {
   bool *occupied = s->occupied;
-  bool *seen = s->seen;
-  int expanded = 0;
   uint16_t boxes[MAX_BOXES] = {0};
-  uint16_t next[MAX_BOXES] = {0};
   int n = 0;
   bool added = false;
 
@@ -558,26 +567,26 @@ static int search(Solver *s, const Game *game) {
   }
 
   if (n != s->box_count) {
-    return -1;
+    return false;
   }
 
   int est = estimate(s, boxes, n);
   if (est < 0) {
-    return -1;
+    return false;
   }
 
   for (int i = 0; i < n; i++) {
     if (s->dist[boxes[i]] == NO_DIST) {
-      return -1;
+      return false;
     }
   }
 
   int start = game->player_y * W + game->player_x;
-  uint16_t player = (uint16_t)reach(s, occupied, start, seen);
+  uint16_t player = (uint16_t)reach(s, occupied, start, s->seen);
   int root = intern(s, boxes, player, &added);
 
   if (root < 0) {
-    return -1;
+    return false;
   }
 
   s->parent[root] = -1;
@@ -585,10 +594,28 @@ static int search(Solver *s, const Game *game) {
   s->estimate[root] = est;
   heap_push(s, root, node_key(s, root));
 
-  while (s->heap_len > 0) {
-    if (s->cancel != NULL && ++expanded % CANCEL_INTERVAL == 0 &&
+  return true;
+}
+
+/* Best-first search over box pushes, expanding at most steps positions.
+   Returns true once the search is over, with the solved node, or -1, in
+   s->node. */
+static bool search_steps(Solver *s, int steps) {
+  bool *occupied = s->occupied;
+  bool *seen = s->seen;
+  uint16_t boxes[MAX_BOXES] = {0};
+  uint16_t next[MAX_BOXES] = {0};
+  int n = s->box_count;
+  bool added = false;
+
+  for (int step = 0; step < steps; step++) {
+    if (s->heap_len == 0) {
+      return true;
+    }
+
+    if (s->cancel != NULL && ++s->expanded % CANCEL_INTERVAL == 0 &&
         atomic_load(s->cancel)) {
-      return -1;
+      return true;
     }
 
     int node = heap_pop(s);
@@ -600,7 +627,8 @@ static int search(Solver *s, const Game *game) {
     }
 
     if (solved) {
-      return node;
+      s->node = node;
+      return true;
     }
 
     memset(occupied, 0, CELLS);
@@ -626,16 +654,16 @@ static int search(Solver *s, const Game *game) {
           memcpy(next, boxes, (size_t)n * sizeof(next[0]));
           next[i] = (uint16_t)target;
           sort_boxes(next, n);
-          player = (uint16_t)reach(s, occupied, box, s->region);
+          uint16_t player = (uint16_t)reach(s, occupied, box, s->region);
           int child = intern(s, next, player, &added);
 
           if (child < 0) {
-            return -1;
+            return true;
           }
 
           /* A position already seen has its estimate stored, so the
              matching only runs for new ones. */
-          est = added ? estimate(s, next, n) : s->estimate[child];
+          int est = added ? estimate(s, next, n) : s->estimate[child];
           if (est >= 0) {
             relax(s, node, child, added, box, d, est);
           } else {
@@ -651,7 +679,7 @@ static int search(Solver *s, const Game *game) {
     }
   }
 
-  return -1;
+  return false;
 }
 
 /* Turns the chain of pushes ending at node into player moves. */
@@ -694,35 +722,68 @@ static int expand_moves(Solver *s, const Game *game, int node, Direction *out,
   return len;
 }
 
+SolverRun *solver_run_start(const Game *game, SolverMode mode, int node_limit,
+                            const atomic_bool *cancel) {
+  Solver *s = calloc(1, sizeof(*s));
+  if (s == NULL) {
+    return NULL;
+  }
+
+  s->cancel = cancel;
+  s->start = *game;
+  s->node = -1;
+  s->finished = true;
+
+  if (game_is_solved(game)) {
+    s->trivial = true;
+  } else if (game->box_count <= MAX_BOXES && node_limit > 0 &&
+             solver_init(s, game, mode, node_limit) && search_begin(s, game)) {
+    s->finished = false;
+  }
+
+  return s;
+}
+
+bool solver_run_step(SolverRun *run, int steps) {
+  if (!run->finished) {
+    run->finished = search_steps(run, steps);
+  }
+
+  return run->finished;
+}
+
+int solver_run_finish(SolverRun *run, Direction *out, int max) {
+  while (!solver_run_step(run, INT_MAX)) {
+  }
+
+  int result = -1;
+  if (run->trivial) {
+    result = 0;
+  } else if (run->node >= 0) {
+    result = expand_moves(run, &run->start, run->node, out, max);
+  }
+
+  solver_free(run);
+
+  return result;
+}
+
+void solver_run_cancel(SolverRun *run) {
+  if (run != NULL) {
+    solver_free(run);
+  }
+}
+
 int solver_solve(const Game *game, Direction *out, int max, int node_limit) {
   return solver_search(game, SOLVER_FAST, out, max, node_limit, NULL);
 }
 
 int solver_search(const Game *game, SolverMode mode, Direction *out, int max,
                   int node_limit, const atomic_bool *cancel) {
-  if (game_is_solved(game)) {
-    return 0;
-  }
-
-  if (game->box_count > MAX_BOXES || node_limit <= 0) {
+  SolverRun *run = solver_run_start(game, mode, node_limit, cancel);
+  if (run == NULL) {
     return -1;
   }
 
-  Solver *s = calloc(1, sizeof(*s));
-  if (s == NULL) {
-    return -1;
-  }
-
-  s->cancel = cancel;
-  int result = -1;
-  if (solver_init(s, game, mode, node_limit)) {
-    int node = search(s, game);
-    if (node >= 0) {
-      result = expand_moves(s, game, node, out, max);
-    }
-  }
-
-  solver_free(s);
-
-  return result;
+  return solver_run_finish(run, out, max);
 }

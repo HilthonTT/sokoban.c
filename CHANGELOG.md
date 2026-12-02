@@ -23,6 +23,8 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
 - Levels can be up to 64 by 64 cells, up from 40 by 24, so more levels from
   community collections load. A level that is still too large says what
   the limit is.
+- If the solver cannot start a background thread, it now searches a few
+  milliseconds per frame instead of freezing the game until it is done.
 
 ### Fixed
 

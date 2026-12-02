@@ -2,13 +2,33 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-#if defined(_WIN32)
+/* A browser build without thread support runs searches in slices on the
+   main thread instead. */
+#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+#define SOLVER_JOB_THREADS 0
+#include <emscripten.h>
+#else
+#define SOLVER_JOB_THREADS 1
+#endif
+
+#if !SOLVER_JOB_THREADS
+#elif defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
 #include <pthread.h>
 #endif
+
+enum {
+  /* Positions expanded between checks of the clock in a slice. */
+  SLICE_STEPS = 64,
+};
+
+/* How long each call to solver_job_done may search without a thread, so
+   a few searches at once still leave room for a smooth frame. */
+static const double SLICE_SECONDS = 0.005;
 
 struct SolverJob {
   Game game;
@@ -20,20 +40,34 @@ struct SolverJob {
   atomic_bool cancel;
   atomic_bool done;
   bool threaded;
-#if defined(_WIN32)
+  /* The search being run in slices when there is no thread. */
+  SolverRun *run;
+#if !SOLVER_JOB_THREADS
+#elif defined(_WIN32)
   HANDLE thread;
 #else
   pthread_t thread;
 #endif
 };
 
+#if SOLVER_JOB_THREADS
 static void run(SolverJob *job) {
   job->result = solver_search(&job->game, job->mode, job->moves, job->max,
                               job->node_limit, &job->cancel);
   atomic_store(&job->done, true);
 }
+#endif
 
-#if defined(_WIN32)
+#if !SOLVER_JOB_THREADS
+static bool start_thread(SolverJob *job) {
+  (void)job;
+  return false;
+}
+
+static void join_thread(SolverJob *job) {
+  (void)job;
+}
+#elif defined(_WIN32)
 static DWORD WINAPI thread_main(LPVOID arg) {
   run(arg);
   return 0;
@@ -63,6 +97,14 @@ static void join_thread(SolverJob *job) {
 }
 #endif
 
+static double now_seconds(void) {
+#if defined(__EMSCRIPTEN__)
+  return emscripten_get_now() / 1000.0;
+#else
+  return (double)clock() / CLOCKS_PER_SEC;
+#endif
+}
+
 SolverJob *solver_job_start(const Game *game, SolverMode mode, int max,
                             int node_limit) {
   SolverJob *job = calloc(1, sizeof(*job));
@@ -86,19 +128,48 @@ SolverJob *solver_job_start(const Game *game, SolverMode mode, int max,
   job->threaded = start_thread(job);
 
   if (!job->threaded) {
-    run(job);
+    job->run = solver_run_start(&job->game, mode, node_limit, NULL);
+    if (job->run == NULL) {
+      free(job->moves);
+      free(job);
+      return NULL;
+    }
   }
 
   return job;
 }
 
+/* Without a thread, runs the search until it ends or the slice is used. */
+static void run_slice(SolverJob *job) {
+  double end = now_seconds() + SLICE_SECONDS;
+
+  while (!solver_run_step(job->run, SLICE_STEPS)) {
+    if (now_seconds() >= end) {
+      return;
+    }
+  }
+
+  job->result = solver_run_finish(job->run, job->moves, job->max);
+  job->run = NULL;
+  atomic_store(&job->done, true);
+}
+
 bool solver_job_done(SolverJob *job) {
+  if (job->run != NULL) {
+    run_slice(job);
+  }
+
   return atomic_load(&job->done);
 }
 
 static void job_free(SolverJob *job) {
   if (job->threaded) {
     join_thread(job);
+  }
+
+  if (job->run != NULL) {
+    /* Stopped part way: free the search without running it further. */
+    solver_run_cancel(job->run);
   }
 
   free(job->moves);
@@ -109,6 +180,11 @@ int solver_job_finish(SolverJob *job, Direction *out) {
   if (job->threaded) {
     join_thread(job);
     job->threaded = false;
+  }
+
+  if (job->run != NULL) {
+    job->result = solver_run_finish(job->run, job->moves, job->max);
+    job->run = NULL;
   }
 
   int result = job->result;

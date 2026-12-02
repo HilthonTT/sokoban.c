@@ -3,6 +3,8 @@
 #include "solver.h"
 #include "test.h"
 
+#include <string.h>
+
 static Game game;
 static Direction moves[8192];
 
@@ -126,6 +128,62 @@ static void test_job_cancel(void) {
   solver_job_cancel(NULL);
 }
 
+/* A search run a few positions at a time finds exactly what one run in a
+   single call does, in both modes. */
+static void test_run_in_slices(void) {
+  static Direction whole[8192];
+  static const SolverMode MODES[] = {SOLVER_FAST, SOLVER_FEWEST_PUSHES};
+
+  for (int m = 0; m < 2; m++) {
+    for (int i = 0; i < levels_builtin_count(); i++) {
+      EXPECT(game_load(&game, levels_get(i), NULL));
+      int expected = solver_search(&game, MODES[m], whole, 8192,
+                                   SOLVER_DEFAULT_NODES, NULL);
+
+      SolverRun *run =
+          solver_run_start(&game, MODES[m], SOLVER_DEFAULT_NODES, NULL);
+      EXPECT(run != NULL);
+      if (run == NULL) {
+        continue;
+      }
+
+      int slices = 0;
+      while (!solver_run_step(run, 3)) {
+        slices++;
+      }
+
+      int len = solver_run_finish(run, moves, 8192);
+      EXPECT_EQ(len, expected);
+      EXPECT(len > 0 &&
+             memcmp(moves, whole, (size_t)len * sizeof(moves[0])) == 0);
+      /* Every level but the first few takes more than one slice. */
+      EXPECT(i < 3 || slices > 0);
+    }
+  }
+}
+
+static void test_run_edge_cases(void) {
+  /* Already solved: no moves, without any stepping. */
+  EXPECT(game_load(&game, "####\n#@*#\n####\n", NULL));
+  SolverRun *run = solver_run_start(&game, SOLVER_FAST, 1000, NULL);
+  EXPECT(run != NULL && solver_run_step(run, 1));
+  EXPECT_EQ(solver_run_finish(run, moves, 8192), 0);
+
+  /* No solution: over at once. */
+  EXPECT(game_load(&game, "#####\n#@ $#\n#.  #\n#####\n", NULL));
+  run = solver_run_start(&game, SOLVER_FAST, 1000, NULL);
+  EXPECT(run != NULL && solver_run_step(run, 1));
+  EXPECT_EQ(solver_run_finish(run, moves, 8192), -1);
+
+  /* Stopped part way and freed. */
+  EXPECT(game_load(&game, levels_get(levels_builtin_count() - 1), NULL));
+  run =
+      solver_run_start(&game, SOLVER_FEWEST_PUSHES, SOLVER_DEFAULT_NODES, NULL);
+  EXPECT(run != NULL && !solver_run_step(run, 1));
+  solver_run_cancel(run);
+  solver_run_cancel(NULL);
+}
+
 int main(void) {
   RUN_TEST(test_solves_builtin_levels);
   RUN_TEST(test_builtin_pars);
@@ -136,6 +194,8 @@ int main(void) {
   RUN_TEST(test_job);
   RUN_TEST(test_job_fewest_pushes);
   RUN_TEST(test_job_cancel);
+  RUN_TEST(test_run_in_slices);
+  RUN_TEST(test_run_edge_cases);
 
   return TEST_REPORT();
 }
