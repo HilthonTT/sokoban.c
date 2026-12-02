@@ -904,9 +904,10 @@ static void start_par_search(App *app, int level, SolverMode mode) {
 }
 
 /* The pushes in the par search's solution from the start of the level. */
+static void record_par(App *app, int len, const Direction *moves);
+
 static void poll_par(App *app) {
   static Direction moves[QUEUE_MAX];
-  static Game game;
 
   if (app->par_job == NULL || !solver_job_done(app->par_job)) {
     return;
@@ -914,6 +915,21 @@ static void poll_par(App *app) {
 
   int len = solver_job_finish(app->par_job, moves);
   app->par_job = NULL;
+  record_par(app, len, moves);
+
+  if (app->par_job == NULL && app->par_waiting_count > 0) {
+    int next = app->par_waiting[0];
+    app->par_waiting_count--;
+    memmove(app->par_waiting, app->par_waiting + 1,
+            (size_t)app->par_waiting_count * sizeof(app->par_waiting[0]));
+    start_par_search(app, next, SOLVER_FEWEST_PUSHES);
+  }
+}
+
+/* Records the par from a finished search's moves, or starts the fast search
+   when the fewest-pushes one gave up. */
+static void record_par(App *app, int len, const Direction *moves) {
+  static Game game;
 
   /* A level too large to find the fewest pushes for still gets the fast
      search's par, which players may beat. */
@@ -938,9 +954,41 @@ static void poll_par(App *app) {
 /* Works out an imported level's par, the fewest pushes that solve it, in
    the background. Built-in levels have theirs in levels_par. */
 static void start_par(App *app, int level) {
-  solver_job_cancel(app->par_job);
-  app->par_job = NULL;
-  start_par_search(app, level, SOLVER_FEWEST_PUSHES);
+  if (app->par_job == NULL) {
+    start_par_search(app, level, SOLVER_FEWEST_PUSHES);
+    return;
+  }
+
+  /* Cancelling the running search would lose its level's par for good,
+     since par is only searched for on a first solve. */
+  if (app->par_level == level) {
+    return;
+  }
+
+  for (int i = 0; i < app->par_waiting_count; i++) {
+    if (app->par_waiting[i] == level) {
+      return;
+    }
+  }
+
+  if (app->par_waiting_count < PAR_WAITING_MAX) {
+    app->par_waiting[app->par_waiting_count++] = level;
+  }
+}
+
+/* True while the par for level is still being worked out. */
+static bool par_pending_for(const App *app, int level) {
+  if (app->par_job != NULL && app->par_level == level) {
+    return true;
+  }
+
+  for (int i = 0; i < app->par_waiting_count; i++) {
+    if (app->par_waiting[i] == level) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 void play_poll(App *app) {
@@ -954,6 +1002,7 @@ void play_shutdown(App *app) {
   clear_hint(app);
   solver_job_cancel(app->par_job);
   app->par_job = NULL;
+  app->par_waiting_count = 0;
 }
 
 static void undo(App *app) {
@@ -1101,9 +1150,7 @@ static bool update_commands(App *app) {
                                            : "Instant moves off");
   }
 
-  if (ctrl && IsKeyPressed(KEY_V)) {
-    app_paste(app, true);
-  } else if (ctrl && IsKeyPressed(KEY_C)) {
+  if (ctrl && IsKeyPressed(KEY_C)) {
     export_level(app);
   } else if (ctrl && IsKeyPressed(KEY_RIGHT_BRACKET)) {
     step_level(app, 1, true);
@@ -1461,14 +1508,14 @@ static void draw_stat_cells(Rectangle body, float y, const char **labels,
   }
 }
 
-static void draw_complete(App *app) {
+static void draw_complete(App *app, bool interactive) {
   const char *title = app->all_done ? "All levels solved!" : "Level complete!";
   Rectangle body =
       ui_dialog(540.0f, 300.0f, title, app->all_done ? UI_YELLOW : UI_GREEN);
   float cx = body.x + body.width / 2.0f;
   const ProgressRecord *best =
       progress_find(progress_key(levels_get(app->level)));
-  bool par_pending = app->par_job != NULL && app->par_level == app->level;
+  bool par_pending = par_pending_for(app, app->level);
   int earned =
       app->assisted || par_pending
           ? 0
@@ -1515,7 +1562,9 @@ static void draw_complete(App *app) {
                    UI_INK_MUTED);
 
   bool last = app->level + 1 >= levels_count();
-  bool nav = app_nav(app, 3);
+  /* Under an overlay, or on the redraw after a screen change, the keys
+     belong to something else. */
+  bool nav = interactive && app_nav(app, 3);
   UiButton buttons[3] = {
       {.label = last ? "Play again" : "Next level",
        .key = "Enter",
@@ -1668,7 +1717,7 @@ void play_frame(App *app, float dt, bool interactive) {
   ui_begin_scaled();
 
   if (app->complete && app->screen == SCREEN_PLAY) {
-    draw_complete(app);
+    draw_complete(app, interactive);
   }
 
   ui_end_scaled();

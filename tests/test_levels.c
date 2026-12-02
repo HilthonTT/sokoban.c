@@ -118,6 +118,16 @@ static void test_packs(void) {
   EXPECT(levels_pack_name(3) == NULL);
 }
 
+static void test_overlong_line(void) {
+  /* A board whose first line overflows is skipped, but the next one is
+     still read. */
+  static char text[8192];
+  memset(text, '#', 5000);
+  text[5000] = '\0';
+  strcat(text, "\n\n#####\n#@$.#\n#####\n");
+  EXPECT_EQ(levels_count_text(text), 1);
+}
+
 int main(void) {
   RUN_TEST(test_import);
   RUN_TEST(test_import_skips_duplicates);
@@ -125,6 +135,7 @@ int main(void) {
   RUN_TEST(test_comment_titles);
   RUN_TEST(test_long_utf8_title);
   RUN_TEST(test_packs);
+  RUN_TEST(test_overlong_line);
   levels_free();
 
   return TEST_REPORT();

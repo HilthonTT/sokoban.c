@@ -288,6 +288,12 @@ void input_update(float dt, bool menu, bool start_backs) {
     drive_menus(pad, dt, start_backs);
     if (pad < 0) {
       memset(held, 0, sizeof(held));
+    } else {
+      /* Menus use only the directions, but the other buttons' timers must
+         still see a release, or the next press back in play is lost. */
+      for (int a = 4; a < ACTION_COUNT; a++) {
+        (void)held_fires((Action)a, pad_held(pad, (Action)a), dt);
+      }
     }
 
     return;

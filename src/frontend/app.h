@@ -15,6 +15,7 @@ enum {
   PACK_FILES_MAX = 64,
   PATH_MAX_LEN = 512,
   PARTICLES_MAX = 384,
+  PAR_WAITING_MAX = 16,
 };
 
 typedef enum {
@@ -106,6 +107,9 @@ typedef struct {
   SolverJob *par_job;
   int par_level;
   SolverMode par_mode;
+  /* Levels solved while another par search was running, searched next. */
+  int par_waiting[PAR_WAITING_MAX];
+  int par_waiting_count;
   bool hint_shown;
   int hint_x;
   int hint_y;

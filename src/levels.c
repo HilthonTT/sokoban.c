@@ -630,7 +630,9 @@ static int import_text(const char *text, ImportState *state) {
         buf[len++] = '\n';
       }
     } else {
-      if (len > 0 && !waiting) {
+      /* A board can overflow on its first line, before anything is in buf,
+         and that must still end it here. */
+      if ((len > 0 || overflow) && !waiting) {
         buf[len] = '\0';
         if (overflow) {
           len = 0;

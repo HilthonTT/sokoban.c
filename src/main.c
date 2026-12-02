@@ -348,8 +348,9 @@ static void update_global(App *app) {
     app_message(app, app->settings.muted ? "Sound off" : "Sound on");
   }
 
-  if (ctrl && IsKeyPressed(KEY_V) && app->screen != SCREEN_PLAY &&
-      app->overlay == OVERLAY_NONE) {
+  /* Handled here alone, on every screen: an import switches to the play
+     screen, which would otherwise see the same key press this frame. */
+  if (ctrl && IsKeyPressed(KEY_V) && app->overlay == OVERLAY_NONE) {
     app_paste(app, true);
   }
 
