@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "textfile.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -171,11 +172,7 @@ bool settings_load(Settings *settings, const char *path) {
 
 bool settings_save(const Settings *settings, const char *path) {
   char tmp[1024];
-  if ((size_t)snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= sizeof(tmp)) {
-    return false;
-  }
-
-  FILE *file = fopen(tmp, "wb");
+  FILE *file = textfile_begin(path, tmp, sizeof(tmp));
   if (file == NULL) {
     return false;
   }
@@ -197,17 +194,5 @@ bool settings_save(const Settings *settings, const char *path) {
                  settings->keys[a][1], settings->keys[a][2]) > 0;
   }
 
-  ok = fclose(file) == 0 && ok;
-#if defined(_WIN32)
-  /* rename does not replace an existing file on Windows. */
-  if (ok) {
-    remove(path);
-  }
-#endif
-  if (!ok || rename(tmp, path) != 0) {
-    remove(tmp);
-    return false;
-  }
-
-  return true;
+  return textfile_commit(file, tmp, path, ok);
 }

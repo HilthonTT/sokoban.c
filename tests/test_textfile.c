@@ -43,11 +43,57 @@ static void test_rejects_directory(void) {
   EXPECT(textfile_read(".", TEXTFILE_MAX, true) == NULL);
 }
 
+static void test_commit_replaces_file(void) {
+  const char *path = "textfile_commit.tmp";
+  char tmp[256];
+  write_file(path, "old");
+
+  FILE *file = textfile_begin(path, tmp, sizeof(tmp));
+  EXPECT(file != NULL);
+  if (file != NULL) {
+    fputs("new", file);
+    EXPECT(textfile_commit(file, tmp, path, true));
+  }
+
+  char *text = textfile_read(path, TEXTFILE_MAX, true);
+  EXPECT(text != NULL && strcmp(text, "new") == 0);
+  free(text);
+  EXPECT(textfile_read(tmp, TEXTFILE_MAX, false) == NULL);
+  remove(path);
+}
+
+static void test_failed_commit_keeps_old_file(void) {
+  const char *path = "textfile_commit.tmp";
+  char tmp[256];
+  write_file(path, "old");
+
+  FILE *file = textfile_begin(path, tmp, sizeof(tmp));
+  EXPECT(file != NULL);
+  if (file != NULL) {
+    fputs("partial", file);
+    EXPECT(!textfile_commit(file, tmp, path, false));
+  }
+
+  char *text = textfile_read(path, TEXTFILE_MAX, true);
+  EXPECT(text != NULL && strcmp(text, "old") == 0);
+  free(text);
+  EXPECT(textfile_read(tmp, TEXTFILE_MAX, false) == NULL);
+  remove(path);
+}
+
+static void test_begin_rejects_long_path(void) {
+  char tmp[8];
+  EXPECT(textfile_begin("much_too_long", tmp, sizeof(tmp)) == NULL);
+}
+
 int main(void) {
   RUN_TEST(test_reads_whole_file);
   RUN_TEST(test_rejects_large_file);
   RUN_TEST(test_missing_file);
   RUN_TEST(test_rejects_directory);
+  RUN_TEST(test_commit_replaces_file);
+  RUN_TEST(test_failed_commit_keeps_old_file);
+  RUN_TEST(test_begin_rejects_long_path);
 
   return TEST_REPORT();
 }

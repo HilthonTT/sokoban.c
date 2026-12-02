@@ -1,8 +1,20 @@
+#if !defined(_WIN32)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "textfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <io.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #if !defined(S_ISREG) && defined(S_IFMT) && defined(S_IFREG)
 #define S_ISREG(m) (((m) & S_IFMT) == S_IFREG)
@@ -69,4 +81,49 @@ char *textfile_read(const char *path, size_t max, bool regular_only) {
   free(text);
 
   return NULL;
+}
+
+FILE *textfile_begin(const char *path, char *tmp, size_t tmp_size) {
+  if (path == NULL || tmp == NULL ||
+      (size_t)snprintf(tmp, tmp_size, "%s.tmp", path) >= tmp_size) {
+    return NULL;
+  }
+
+  return fopen(tmp, "wb");
+}
+
+/* Pushes the file's data past the operating system's cache to the disk. */
+static bool sync_file(FILE *file) {
+  if (fflush(file) != 0) {
+    return false;
+  }
+
+#if defined(_WIN32)
+  return _commit(_fileno(file)) == 0;
+#else
+  return fsync(fileno(file)) == 0;
+#endif
+}
+
+/* Replaces path with tmp in one step. Plain rename does that on POSIX, but
+   on Windows it refuses to replace an existing file. */
+static bool replace_file(const char *tmp, const char *path) {
+#if defined(_WIN32)
+  return MoveFileExA(tmp, path,
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+  return rename(tmp, path) == 0;
+#endif
+}
+
+bool textfile_commit(FILE *file, const char *tmp, const char *path, bool ok) {
+  ok = sync_file(file) && ok;
+  ok = fclose(file) == 0 && ok;
+
+  if (!ok || !replace_file(tmp, path)) {
+    remove(tmp);
+    return false;
+  }
+
+  return true;
 }

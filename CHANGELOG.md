@@ -16,6 +16,13 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
   with its own goal when estimating the pushes left, and drops positions
   where a box is frozen off goal against walls and other boxes.
 
+### Fixed
+
+- Saving progress or settings can no longer lose the file. A save is
+  flushed to disk and then replaces the old file in one step; on Windows,
+  the old file used to be deleted first, so a crash at the wrong moment
+  left neither.
+
 ## [1.0.1] - 2026-11-29
 
 ### Added
