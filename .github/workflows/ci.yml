@@ -73,3 +73,21 @@ jobs:
         run: make format-check
       - name: Static analysis
         run: make tidy
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fuzz each parser for a minute
+        run: make fuzz FUZZ_TIME=60
+      - name: Keep crashing inputs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: |
+            build/fuzz/*-crash-*
+            build/fuzz/*-leak-*
+            build/fuzz/*-timeout-*
+            build/fuzz/*-oom-*
+          if-no-files-found: ignore

@@ -1,0 +1,4 @@
+sokobani progress 1
+# level moves pushes par
+0123456789abcdef 12 3 3
+fedcba9876543210 40 10 8

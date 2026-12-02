@@ -1,0 +1,38 @@
+; Example level pack for Sokobani.
+; Each level is a board in XSB notation followed by a Title line:
+;   #  wall        @  player          $  box
+;   .  goal        +  player on goal  *  box on goal
+; Put your own .xsb, .sok or .txt files in this folder and open them from
+; Custom levels in the main menu.
+
+#########
+#   #   #
+# $ @ $ #
+#.## ##.#
+#########
+Title: Two Doors
+
+  #####
+###   #
+#. $# ##
+#. $   #
+## @#  #
+ #     #
+ #######
+Title: Side Step
+
+########
+#  .   #
+# $$$  #
+#  .#. #
+##@    #
+ #######
+Title: Three in a Row
+
+ ######
+ #    ###
+## #$   #
+#. . $  #
+#  #  @##
+#######
+Title: Narrow Hall

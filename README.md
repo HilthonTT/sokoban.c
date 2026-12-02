@@ -147,7 +147,10 @@ All assets are embedded in the executable at build time.
 ```sh
 make test
 make BUILD=sanitize test
+make fuzz                 # fuzz the level, save and settings parsers (needs clang)
 ```
+
+`make fuzz` runs each harness in `tests/fuzz/` for a minute; `FUZZ_TIME=<seconds>` changes that.
 
 ## Development
 
@@ -183,7 +186,7 @@ levels/         example level pack, scanned by the Custom levels screen
 docs/           screenshots, recordings and the social preview image
 site/           the GitHub Pages website
 tools/          capture support, media scripts and the social preview renderer
-tests/          unit tests and the minimal test harness
+tests/          unit tests, the minimal test harness and fuzz tests
 build/          build output (ignored)
 .github/        CI workflow and issue/PR templates
 ```

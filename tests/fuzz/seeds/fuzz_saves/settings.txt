@@ -1,0 +1,9 @@
+sokobani settings 1
+volume 50
+muted no
+speed fast
+instant yes
+markers no
+fullscreen no
+key up 265 87 0
+key undo 85 90 259

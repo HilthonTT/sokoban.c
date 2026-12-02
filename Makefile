@@ -100,7 +100,7 @@ endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test media social-preview site format format-check tidy install uninstall clean help raylib
+.PHONY: all run test fuzz media social-preview site format format-check tidy install uninstall clean help raylib
 
 all: $(BIN)
 
@@ -155,6 +155,34 @@ run: $(BIN)
 test: $(TEST_BINS)
 	@set -e; for t in $(TEST_BINS); do echo "==> $$t"; ./$$t; done
 
+# Fuzz tests: each harness in tests/fuzz feeds random input to a parser
+# (levels, level files, saved progress and settings) under ASan and UBSan.
+# Needs clang. New interesting inputs collect in build/fuzz/corpus, and any
+# crashing input is saved in build/fuzz.
+FUZZ_CC    ?= clang
+FUZZ_TIME  ?= 60
+FUZZ_DIR   := build/fuzz
+FUZZ_SRCS  := $(wildcard $(TEST_DIR)/fuzz/fuzz_*.c)
+FUZZ_BINS  := $(FUZZ_SRCS:$(TEST_DIR)/fuzz/%.c=$(FUZZ_DIR)/%)
+LIB_SRCS   := $(filter-out $(FRONT_SRCS),$(SRCS))
+FUZZ_FLAGS := -std=c11 -g -O1 -fsanitize=fuzzer,address,undefined \
+              -fno-sanitize-recover=all -I$(SRC_DIR)
+
+$(FUZZ_DIR)/%: $(TEST_DIR)/fuzz/%.c $(TEST_DIR)/fuzz/fuzz_common.h $(LIB_SRCS) \
+               $(wildcard $(SRC_DIR)/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_FLAGS) $< $(LIB_SRCS) -pthread -o $@
+
+fuzz: $(FUZZ_BINS)
+	@set -e; for f in $(FUZZ_BINS); do \
+	  name=$$(basename $$f); \
+	  mkdir -p $(FUZZ_DIR)/corpus/$$name; \
+	  echo "==> $$name"; \
+	  (cd $(FUZZ_DIR) && ./$$name -max_total_time=$(FUZZ_TIME) -max_len=8192 \
+	    -print_final_stats=1 -artifact_prefix=$(CURDIR)/$(FUZZ_DIR)/$$name- \
+	    corpus/$$name $(CURDIR)/$(TEST_DIR)/fuzz/seeds/$$name); \
+	done
+
 # Re-records the README screenshots and GIFs into docs/ by driving a capture
 # build of the game with scripts. Needs a display.
 MEDIA_DIR := build/media
@@ -204,7 +232,7 @@ clean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test media social-preview site raylib format format-check tidy install uninstall clean"
-	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1"
+	@echo "Targets: all run test fuzz media social-preview site raylib format format-check tidy install uninstall clean"
+	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1 FUZZ_TIME=<seconds>"
 
 -include $(DEPS)

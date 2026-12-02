@@ -3,3 +3,5 @@
 *.jpg binary
 *.wav binary
 *.ogg binary
+# Fuzz seeds are kept byte for byte; some test CRLF line endings.
+tests/fuzz/seeds/** -text

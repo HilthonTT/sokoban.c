@@ -5,6 +5,11 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
 
 ## [Unreleased]
 
+### Added
+
+- Fuzz tests for the level, progress and settings parsers (`make fuzz`),
+  run in CI.
+
 ### Changed
 
 - Par is now the fewest pushes that solve a level, so three stars means a
