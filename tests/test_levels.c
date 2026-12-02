@@ -123,8 +123,8 @@ static void test_overlong_line(void) {
      still read. */
   static char text[8192];
   memset(text, '#', 5000);
-  text[5000] = '\0';
-  strcat(text, "\n\n#####\n#@$.#\n#####\n");
+  static const char board[] = "\n\n#####\n#@$.#\n#####\n";
+  memcpy(text + 5000, board, sizeof board);
   EXPECT_EQ(levels_count_text(text), 1);
 }
 
