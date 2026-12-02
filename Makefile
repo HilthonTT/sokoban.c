@@ -254,13 +254,18 @@ site:
 	cp -r site/. $(SITE_DIR)/
 	cp -r assets/fonts assets/ui assets/sprites $(SITE_DIR)/assets/
 	cp docs/*.png docs/*.gif $(SITE_DIR)/media/
-	@if [ -f $(WEB_OUT).html ]; then \
+	@set -e; if [ -f $(WEB_OUT).html ]; then \
 	  mkdir -p $(SITE_DIR)/play; \
-	  sed -e 's/__SOKOBANI_BUILD__/$(SITE_BUILD)/' \
-	      -e 's/src="$(TARGET)\.js"/src="$(TARGET).js?v=$(SITE_BUILD)"/' \
+	  sed -E -e 's/__SOKOBANI_BUILD__/$(SITE_BUILD)/' \
+	      -e 's/src="?$(TARGET)\.js"?/src="$(TARGET).js?v=$(SITE_BUILD)"/' \
 	      $(WEB_OUT).html > $(SITE_DIR)/play/index.html; \
+	  if ! grep -q 'src="$(TARGET).js?v=$(SITE_BUILD)"' $(SITE_DIR)/play/index.html || \
+	     ! grep -q '"$(SITE_BUILD)"' $(SITE_DIR)/play/index.html; then \
+	    echo "make site: could not stamp the build into play/index.html" >&2; \
+	    exit 1; \
+	  fi; \
 	  cp $(WEB_OUT).js $(WEB_OUT).wasm $(WEB_OUT).data $(SITE_DIR)/play/; \
-	  echo "included the web build in play/"; \
+	  echo "included the web build in play/ as version $(SITE_BUILD)"; \
 	fi
 
 format:
