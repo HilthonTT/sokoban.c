@@ -1102,7 +1102,7 @@ static bool update_commands(App *app) {
   }
 
   if (ctrl && IsKeyPressed(KEY_V)) {
-    app_import(app, GetClipboardText(), "Clipboard");
+    app_paste(app, true);
   } else if (ctrl && IsKeyPressed(KEY_C)) {
     export_level(app);
   } else if (ctrl && IsKeyPressed(KEY_RIGHT_BRACKET)) {

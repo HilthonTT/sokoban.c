@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sokobani</title>
+  <link rel="icon" href="../media/favicon.png">
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #2b2d42;
+      color: #f4f1de;
+      font-family: system-ui, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      outline: none;
+    }
+
+    #status {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas" tabindex="-1"></canvas>
+  <div id="status">Loading Sokobani…</div>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const status = document.getElementById('status');
+
+    // Right drag pans the board, so the canvas has no context menu.
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    // Keys the game uses that browsers would otherwise act on: help (F1),
+    // fullscreen (F11, which the game toggles itself), quick find (/ and '
+    // in Firefox) and reload (Ctrl+R, which is redo).
+    window.addEventListener('keydown', (event) => {
+      const ctrl = event.ctrlKey || event.metaKey;
+      if (event.key === 'F1' || event.key === 'F11' ||
+          (!ctrl && (event.key === '/' || event.key === "'")) ||
+          (ctrl && (event.key === 'r' || event.key === 'R'))) {
+        event.preventDefault();
+      }
+    });
+
+    var Module = {
+      canvas: canvas,
+      onRuntimeInitialized: () => {
+        status.remove();
+        canvas.focus();
+      },
+      setStatus: (text) => {
+        if (status.isConnected && text) {
+          status.textContent = text;
+        }
+      },
+    };
+
+    window.addEventListener('error', () => {
+      if (status.isConnected) {
+        status.textContent = 'Sokobani could not start in this browser.';
+      }
+    });
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

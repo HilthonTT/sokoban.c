@@ -177,6 +177,10 @@ void app_open_overlay(App *app, Overlay overlay);
 /* Imports XSB text into the pack named name and starts its first level. */
 void app_import(App *app, const char *text, const char *name);
 
+/* Imports levels from the clipboard. from_key is set for Ctrl+V, which the
+   browser build gets as a paste event instead. */
+void app_paste(App *app, bool from_key);
+
 /* Arrow-key and Enter navigation over count stacked items. Returns true if
    the focused item was activated. */
 bool app_nav(App *app, int count);

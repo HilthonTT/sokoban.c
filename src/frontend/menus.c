@@ -5,6 +5,7 @@
 #include "play.h"
 #include "textfile.h"
 #include "ui.h"
+#include "web.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -210,11 +211,13 @@ void menu_screen(App *app, bool interactive) {
   };
   static const UiColor COLORS[MENU_COUNT] = {UI_BLUE, UI_GREY, UI_GREY,
                                              UI_GREY, UI_GREY, UI_RED};
-  bool nav = interactive && app_nav(app, MENU_COUNT);
+  /* A browser tab is closed, not quit. */
+  const int menu_count = WEB_BUILD ? MENU_QUIT : MENU_COUNT;
+  bool nav = interactive && app_nav(app, menu_count);
   const float button_h = roomy ? 54.0f : 46.0f;
   const float gap = roomy ? 12.0f : 8.0f;
 
-  for (int i = 0; i < MENU_COUNT; i++) {
+  for (int i = 0; i < menu_count; i++) {
     Rectangle r = {roundf(cx - 170.0f), y, 340.0f, button_h};
     const char *label = LABELS[i];
 
@@ -256,7 +259,7 @@ void menu_screen(App *app, bool interactive) {
   ui_text(credit, sw - 24.0f - ui_text_width(credit, TEXT_BODY, FONT_BODY),
           sh - 52.0f, TEXT_BODY, FONT_BODY, ColorAlpha(UI_WHITE, 0.6f));
 
-  if (interactive && IsKeyPressed(KEY_ESCAPE)) {
+  if (interactive && IsKeyPressed(KEY_ESCAPE) && !WEB_BUILD) {
     app->quit = true;
   }
 }
@@ -667,7 +670,10 @@ typedef enum {
 
 static void custom_action(App *app, int item) {
   if (item == CUSTOM_PASTE) {
-    app_import(app, GetClipboardText(), "Clipboard");
+    app_paste(app, false);
+  } else if (item == CUSTOM_FOLDER && WEB_BUILD) {
+    /* A web page cannot open a folder, but it can ask for a file. */
+    web_choose_file();
   } else if (item == CUSTOM_FOLDER) {
     if (app->opening) {
       return;
@@ -797,7 +803,9 @@ void custom_screen(App *app, bool interactive) {
     y += 60.0f;
   }
 
-  const char *where = TextFormat("Folders: ./levels and %s", app->folder);
+  const char *where = WEB_BUILD
+                          ? "Files you open are kept in this browser"
+                          : TextFormat("Folders: ./levels and %s", app->folder);
   ui_text_centered(ui_ellipsize(where, TEXT_BODY, FONT_BODY, sw - 48.0f),
                    sw / 2.0f, y, TEXT_BODY, FONT_BODY,
                    ColorAlpha(UI_WHITE, 0.75f));
@@ -820,7 +828,14 @@ void custom_screen(App *app, bool interactive) {
     }
 
     bool busy = item == CUSTOM_FOLDER && app->opening;
-    UiButton b = {.label = busy ? "Opening..." : LABELS[i],
+    const char *label = LABELS[i];
+    if (busy) {
+      label = "Opening...";
+    } else if (item == CUSTOM_FOLDER && WEB_BUILD) {
+      label = "Open file";
+    }
+
+    UiButton b = {.label = label,
                   .key = KEYS[i],
                   .color = COLORS[i],
                   .focused = interactive && app->focus == item,

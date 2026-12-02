@@ -16,6 +16,7 @@ make BUILD=sanitize test
 make format-check
 make tidy
 make fuzz FUZZ_TIME=30   # needs clang
+make web                 # needs Emscripten; check this when you touch the frontend
 ```
 
 `make format` rewrites sources using the project `.clang-format`.
@@ -36,6 +37,10 @@ Create `tests/test_<name>.c` with its own `main`, include `test.h`, and use `EXP
 ## Fuzz tests
 
 `tests/fuzz/fuzz_<name>.c` holds a libFuzzer harness, `LLVMFuzzerTestOneInput`, for one kind of outside input, with starting inputs in `tests/fuzz/seeds/fuzz_<name>/`. `make fuzz` runs each one for `FUZZ_TIME` seconds (60 by default); a crashing input is saved in `build/fuzz/` and can be replayed with `build/fuzz/fuzz_<name> <file>`. Add a harness when you add a parser for files, the clipboard or anything else a player can feed in.
+
+## The web build
+
+The browser build (`make web`) has no threads and no file manager, and reaches the clipboard and files through the browser. Code for it is behind `WEB_BUILD` from `src/frontend/web.h`, and the browser side is in `web/library.js`; `web/shell.html` is the page around the game.
 
 ## Commit messages
 

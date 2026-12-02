@@ -7,15 +7,23 @@ CAPTURE  ?= 0
 
 # Windows builds use MinGW-w64, natively (MSYS2) or as a cross compiler,
 # e.g. make CC=x86_64-w64-mingw32-gcc.
-ifneq ($(findstring mingw,$(shell $(CC) -dumpmachine 2>/dev/null)),)
+CC_MACHINE := $(shell $(CC) -dumpmachine 2>/dev/null)
+ifneq ($(findstring mingw,$(CC_MACHINE)),)
   WINDOWS := 1
   EXE     := .exe
+endif
+
+# The web build uses Emscripten (make web, or CC=emcc) and produces
+# sokobani.html with its .js, .wasm and .data files.
+ifneq ($(findstring emscripten,$(CC_MACHINE)),)
+  WEB := 1
+  EXE := .html
 endif
 
 SRC_DIR   := src
 TEST_DIR  := tests
 FRONT_DIR := $(SRC_DIR)/frontend
-BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)$(if $(WINDOWS),-windows)
+BUILD_DIR := build/$(BUILD)$(if $(filter 1,$(CAPTURE)),-capture)$(if $(WINDOWS),-windows)$(if $(WEB),-web)
 
 # Everything under src/ except main.c and src/frontend/ is plain C without
 # raylib and is linked into the tests.
@@ -44,9 +52,14 @@ CFLAGS   += -std=c11 $(WARNINGS)
 LDFLAGS  +=
 LDLIBS   +=
 
-# The solver runs on a background thread.
-ifndef WINDOWS
+# The solver runs on a background thread. The web build has none and runs
+# it in slices between frames instead.
+ifeq ($(WINDOWS)$(WEB),)
   LDLIBS += -pthread
+endif
+
+ifeq ($(WEB)$(BUILD),1sanitize)
+  $(error The web build has no sanitize mode)
 endif
 
 ifeq ($(BUILD),debug)
@@ -62,11 +75,11 @@ else
 endif
 
 RAYLIB_VERSION := 5.5
-RAYLIB_DIR     := build/deps/raylib-$(RAYLIB_VERSION)$(if $(WINDOWS),-windows)
+RAYLIB_DIR     := build/deps/raylib-$(RAYLIB_VERSION)$(if $(WINDOWS),-windows)$(if $(WEB),-web)
 RAYLIB_URL     := https://github.com/raysan5/raylib/archive/refs/tags/$(RAYLIB_VERSION).tar.gz
 UNAME_S        := $(shell uname -s)
 
-ifeq ($(if $(WINDOWS),,$(shell pkg-config --exists raylib 2>/dev/null && echo yes)),yes)
+ifeq ($(if $(WINDOWS)$(WEB),,$(shell pkg-config --exists raylib 2>/dev/null && echo yes)),yes)
   RAYLIB_CFLAGS := $(shell pkg-config --cflags raylib)
   RAYLIB_LIBS   := $(shell pkg-config --libs raylib)
   RAYLIB_DEP    :=
@@ -75,7 +88,9 @@ else
   RAYLIB_CFLAGS := -isystem $(RAYLIB_DIR)/src
   RAYLIB_DEP    := $(RAYLIB_DIR)/src/libraylib.a
   RAYLIB_HEADER := $(RAYLIB_DIR)/src/raylib.h
-  ifdef WINDOWS
+  ifdef WEB
+    RAYLIB_LIBS := $(RAYLIB_DEP)
+  else ifdef WINDOWS
     RAYLIB_LIBS := $(RAYLIB_DEP) -lopengl32 -lgdi32 -lwinmm
   else ifeq ($(UNAME_S),Darwin)
     RAYLIB_LIBS := $(RAYLIB_DEP) -framework CoreVideo -framework IOKit \
@@ -94,18 +109,35 @@ ifdef WINDOWS
   endif
 endif
 
+# The page comes from web/shell.html and the browser glue from
+# web/library.js. Saved files go to IndexedDB (IDBFS), and the example
+# levels are packed in for the Custom levels screen.
+WEB_FILES := web/shell.html web/library.js levels/examples.xsb
+ifdef WEB
+  LDFLAGS += -sUSE_GLFW=3 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1048576 \
+             -sENVIRONMENT=web -lidbfs.js \
+             -sEXPORTED_FUNCTIONS=_main,_web_deliver,_web_storage_ready \
+             --js-library web/library.js --shell-file web/shell.html \
+             --preload-file levels/examples.xsb@/levels/examples.xsb
+endif
+
 ifeq ($(WERROR),1)
   CFLAGS += -Werror
 endif
 
 FORMAT_FILES := $(shell find $(SRC_DIR) $(TEST_DIR) tools -name '*.[ch]' 2>/dev/null)
 
-.PHONY: all run test fuzz media social-preview site format format-check tidy install uninstall clean help raylib
+.PHONY: all run test fuzz web media social-preview site format format-check tidy install uninstall clean help raylib
 
 all: $(BIN)
 
-$(BIN): $(OBJS) $(RAYLIB_DEP)
+$(BIN): $(OBJS) $(RAYLIB_DEP) $(if $(WEB),$(WEB_FILES))
 	$(CC) $(LDFLAGS) $(OBJS) $(RAYLIB_LIBS) $(LDLIBS) -o $@
+
+# Builds the game for browsers into build/release-web. Needs Emscripten's
+# emcc on the PATH.
+web:
+	$(MAKE) CC=emcc BUILD=release
 
 GEN_DIR       := $(BUILD_DIR)/gen
 ASSETS        := $(sort $(wildcard assets/fonts/*.ttf assets/sprites/*.png \
@@ -138,7 +170,8 @@ $(RAYLIB_DIR)/src/raylib.h:
 	@touch $@
 
 $(RAYLIB_DIR)/src/libraylib.a: | $(RAYLIB_DIR)/src/raylib.h
-	$(MAKE) -C $(RAYLIB_DIR)/src MAKEFLAGS= CC=$(CC) PLATFORM=PLATFORM_DESKTOP \
+	$(MAKE) -C $(RAYLIB_DIR)/src MAKEFLAGS= CC=$(CC) \
+		PLATFORM=$(if $(WEB),PLATFORM_WEB AR=emar,PLATFORM_DESKTOP) \
 		RAYLIB_BUILD_MODE=RELEASE \
 		$(if $(WINDOWS),OS=Windows_NT PLATFORM_SHELL=sh AR=$(patsubst %gcc,%ar,$(patsubst %gcc.exe,%ar.exe,$(CC))))
 
@@ -202,8 +235,10 @@ social-preview: | $(RAYLIB_HEADER)
 	./build/social_preview docs/social_preview.png docs/favicon.png
 
 # Assembles the GitHub Pages site into build/site from site/, the game's
-# fonts, sprites and UI textures, and the media in docs/.
+# fonts, sprites and UI textures, and the media in docs/. If make web has
+# been run, the game itself goes in play/.
 SITE_DIR := build/site
+WEB_OUT  := build/release-web/$(TARGET)
 
 site:
 	rm -rf $(SITE_DIR)
@@ -211,6 +246,12 @@ site:
 	cp -r site/. $(SITE_DIR)/
 	cp -r assets/fonts assets/ui assets/sprites $(SITE_DIR)/assets/
 	cp docs/*.png docs/*.gif $(SITE_DIR)/media/
+	@if [ -f $(WEB_OUT).html ]; then \
+	  mkdir -p $(SITE_DIR)/play; \
+	  cp $(WEB_OUT).html $(SITE_DIR)/play/index.html; \
+	  cp $(WEB_OUT).js $(WEB_OUT).wasm $(WEB_OUT).data $(SITE_DIR)/play/; \
+	  echo "included the web build in play/"; \
+	fi
 
 format:
 	clang-format -i $(FORMAT_FILES)
@@ -232,7 +273,7 @@ clean:
 	rm -rf build
 
 help:
-	@echo "Targets: all run test fuzz media social-preview site raylib format format-check tidy install uninstall clean"
+	@echo "Targets: all run test fuzz web media social-preview site raylib format format-check tidy install uninstall clean"
 	@echo "Variables: BUILD=debug|release|sanitize CC=<compiler> WERROR=1 PREFIX=<path> CAPTURE=1 FUZZ_TIME=<seconds>"
 
 -include $(DEPS)

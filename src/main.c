@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "textfile.h"
 #include "ui.h"
+#include "web.h"
 
 #include <raylib.h>
 #include <stdio.h>
@@ -16,6 +17,10 @@
 
 #ifdef SOKOBANI_CAPTURE
 #include "capture.h"
+#endif
+
+#if WEB_BUILD
+#include <emscripten.h>
 #endif
 
 enum {
@@ -33,7 +38,10 @@ void app_message(App *app, const char *text) {
 }
 
 void app_data_dir(char *out, size_t size) {
-#if defined(_WIN32)
+#if WEB_BUILD
+  /* Mounted over the browser's storage by web_init. */
+  snprintf(out, size, "/sokobani");
+#elif defined(_WIN32)
   const char *base = getenv("APPDATA");
   snprintf(out, size, "%s\\sokobani", base != NULL ? base : ".");
 #else
@@ -100,7 +108,9 @@ static void save_progress(App *app) {
   app_data_dir(dir, sizeof(dir));
   MakeDirectory(dir);
 
-  if (!progress_save(app->progress_path)) {
+  if (progress_save(app->progress_path)) {
+    web_persist();
+  } else {
     app_message(app, "Could not save your progress");
   }
 }
@@ -184,7 +194,9 @@ void app_settings_changed(App *app) {
   app_data_dir(dir, sizeof(dir));
   MakeDirectory(dir);
 
-  if (!settings_save(&app->settings, app->settings_path)) {
+  if (settings_save(&app->settings, app->settings_path)) {
+    web_persist();
+  } else {
     app_message(app, "Could not save your settings");
   }
 }
@@ -236,6 +248,34 @@ void app_import(App *app, const char *text, const char *name) {
     app_message(
         app, TextFormat("Imported %d level%s", added, added == 1 ? "" : "s"));
   }
+}
+
+void app_paste(App *app, bool from_key) {
+  if (!WEB_BUILD) {
+    app_import(app, GetClipboardText(), "Clipboard");
+  } else if (!from_key) {
+    /* Ctrl+V reaches the browser build as a paste event, so only a button
+       has to ask for the clipboard. */
+    web_request_paste();
+  }
+}
+
+/* Imports text pasted or picked in the browser. */
+static void import_from_browser(App *app) {
+  char name[64];
+  char *text = web_take_import(name, sizeof(name));
+  if (text == NULL) {
+    return;
+  }
+
+  if (text[0] == '\0' && strcmp(name, "Clipboard") == 0) {
+    ui_play(SFX_ERROR);
+    app_message(app, "Could not read the clipboard - press Ctrl+V instead");
+  } else {
+    app_import(app, text, name);
+  }
+
+  free(text);
 }
 
 static bool key_hit(int key) {
@@ -310,12 +350,14 @@ static void update_global(App *app) {
 
   if (ctrl && IsKeyPressed(KEY_V) && app->screen != SCREEN_PLAY &&
       app->overlay == OVERLAY_NONE) {
-    app_import(app, GetClipboardText(), "Clipboard");
+    app_paste(app, true);
   }
 
   if (IsFileDropped()) {
     import_dropped_files(app);
   }
+
+  import_from_browser(app);
 }
 
 /* Picks up the result of opening the levels folder in the background. */
@@ -428,6 +470,68 @@ static void frame(App *app, float dt) {
                                     : MOUSE_CURSOR_DEFAULT);
 }
 
+/* Loads the saved progress and settings and opens the first screen: level
+   if it is not -1, and then the levels in the file at import_path if it is
+   not NULL. Returns false if that file cannot be read. */
+static bool start(App *app, int level, const char *import_path) {
+#ifndef SOKOBANI_CAPTURE
+  /* Capture builds record the README media from a fresh start and leave the
+     player's progress alone. */
+  load_progress(app);
+  load_settings(app);
+#endif
+  apply_settings(app);
+  /* A browser only allows fullscreen in answer to a key press or click. */
+  if (app->settings.fullscreen && !WEB_BUILD) {
+    ToggleBorderlessWindowed();
+  }
+
+  app_sync_progress(app);
+
+  app_show(app, SCREEN_MENU);
+  if (level >= 0) {
+    play_load_level(app, level);
+    app_show(app, SCREEN_PLAY);
+  }
+
+  if (import_path != NULL) {
+    /* Not regular_only, so a pipe such as <(cmd) can be played. */
+    char *text = textfile_read(import_path, TEXTFILE_MAX, false);
+    if (text == NULL) {
+      fprintf(stderr, "sokobani: cannot read %s\n", import_path);
+      return false;
+    }
+
+    app_import(app, text, GetFileNameWithoutExt(import_path));
+    free(text);
+  }
+
+  return true;
+}
+
+#if WEB_BUILD
+/* One frame of the browser build, which waits for the saved files to load
+   from the browser's storage before it starts. */
+static void web_frame(void *arg) {
+  static bool started = false;
+  App *app = arg;
+
+  if (!started) {
+    if (!web_storage_is_ready()) {
+      BeginDrawing();
+      ClearBackground(UI_BG_BOTTOM);
+      EndDrawing();
+      return;
+    }
+
+    start(app, -1, NULL);
+    started = true;
+  }
+
+  frame(app, GetFrameTime());
+}
+#endif
+
 static void usage(FILE *stream) {
   fprintf(stream,
           "usage: sokobani [LEVEL | FILE.xsb]\n"
@@ -490,37 +594,19 @@ int main(int argc, char **argv) {
   SetTargetFPS(60);
   SetExitKey(KEY_NULL);
   ui_load();
-#ifndef SOKOBANI_CAPTURE
-  /* Capture builds record the README media from a fresh start and leave the
-     player's progress alone. */
-  load_progress(&app);
-  load_settings(&app);
-#endif
-  apply_settings(&app);
-  if (app.settings.fullscreen) {
-    ToggleBorderlessWindowed();
-  }
 
-  app_sync_progress(&app);
-
-  app_show(&app, SCREEN_MENU);
-  if (level >= 0) {
-    play_load_level(&app, level);
-    app_show(&app, SCREEN_PLAY);
-  }
-
-  if (import_path != NULL) {
-    /* Not regular_only, so a pipe such as <(cmd) can be played. */
-    char *text = textfile_read(import_path, TEXTFILE_MAX, false);
-    if (text == NULL) {
-      fprintf(stderr, "sokobani: cannot read %s\n", import_path);
-      ui_unload();
-      CloseWindow();
-      return EXIT_FAILURE;
-    }
-
-    app_import(&app, text, GetFileNameWithoutExt(import_path));
-    free(text);
+#if WEB_BUILD
+  /* The browser runs the frames; main returns, and the game keeps going. */
+  (void)level;
+  (void)import_path;
+  web_init();
+  emscripten_set_main_loop_arg(web_frame, &app, 0, true);
+  return EXIT_SUCCESS;
+#else
+  if (!start(&app, level, import_path)) {
+    ui_unload();
+    CloseWindow();
+    return EXIT_FAILURE;
   }
 
 #ifdef SOKOBANI_CAPTURE
@@ -546,4 +632,5 @@ int main(int argc, char **argv) {
   levels_free();
 
   return EXIT_SUCCESS;
+#endif
 }

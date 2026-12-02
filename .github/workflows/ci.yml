@@ -74,6 +74,16 @@ jobs:
       - name: Static analysis
         run: make tidy
 
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.10
+      - name: Build for browsers
+        run: make web WERROR=1
+
   fuzz:
     runs-on: ubuntu-latest
     steps:

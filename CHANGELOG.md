@@ -7,6 +7,8 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
 
 ### Added
 
+- A browser version, on the project website. Progress, settings and level
+  files you open are kept in the browser.
 - Fuzz tests for the level, progress and settings parsers (`make fuzz`),
   run in CI.
 

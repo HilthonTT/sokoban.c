@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - site/**
+      - src/**
+      - web/**
+      - levels/**
+      - assets/sounds/**
       - docs/**
       - assets/fonts/**
       - assets/ui/**
@@ -28,6 +32,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.10
+      - name: Build the game for browsers
+        run: make web WERROR=1
       - name: Assemble site
         run: make site
       - uses: actions/upload-pages-artifact@v3

@@ -25,6 +25,8 @@ A box-pushing puzzle game written in C11.
 
 ## Download
 
+[Play it in your browser](https://hilthontt.github.io/sokobani.c/play/), nothing to install. Your progress and settings are kept in the browser.
+
 Prebuilt binaries for Windows (x86_64), Linux (x86_64) and macOS (Apple Silicon) are on the [releases page](https://github.com/HilthonTT/sokobani.c/releases/latest). Unpack the archive and run `sokobani` (`sokobani.exe` on Windows). It needs nothing else: the assets are built into the program, and it changes nothing on your system except its data folder, which holds the user levels described under [Custom levels](#custom-levels) and your [saved progress](#progress-and-stars).
 
 The binaries are built by GitHub Actions from the release tag and are not code-signed, so Windows SmartScreen and macOS Gatekeeper warn the first time you run them. Each release lists SHA-256 checksums, and `gh attestation verify <file> --repo HilthonTT/sokobani.c` checks that a file came from this repository's build.
@@ -48,7 +50,10 @@ make                  # debug build -> build/debug/sokobani
 make BUILD=release    # optimized build -> build/release/sokobani
 make BUILD=sanitize   # ASan + UBSan build
 make run              # build and run
+make web              # browser build -> build/release-web/sokobani.html
 ```
+
+`make web` needs [Emscripten](https://emscripten.org/docs/getting_started/downloads.html)'s `emcc` on the `PATH`. Browsers will not run it from a `file://` URL, so serve the folder, for example with `python3 -m http.server -d build/release-web`, and open `sokobani.html`. In the browser there is no Quit, **Open file** takes the place of **Open folder**, and searches run between frames, since there is no background thread.
 
 Use `CC=clang` or `CC=gcc` to pick a compiler and `WERROR=1` to treat warnings as errors. Run `make clean` after switching compilers.
 
@@ -185,6 +190,7 @@ assets/         fonts, sprites, UI images and sounds embedded into the executabl
 levels/         example level pack, scanned by the Custom levels screen
 docs/           screenshots, recordings and the social preview image
 site/           the GitHub Pages website
+web/            the page and browser glue for the web build
 tools/          capture support, media scripts and the social preview renderer
 tests/          unit tests, the minimal test harness and fuzz tests
 build/          build output (ignored)
