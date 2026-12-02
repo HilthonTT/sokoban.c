@@ -15,6 +15,9 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
 - The solver solves far more custom levels, and faster: it pairs each box
   with its own goal when estimating the pushes left, and drops positions
   where a box is frozen off goal against walls and other boxes.
+- Levels can be up to 64 by 64 cells, up from 40 by 24, so more levels from
+  community collections load. A level that is still too large says what
+  the limit is.
 
 ### Fixed
 

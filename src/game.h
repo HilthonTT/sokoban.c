@@ -5,8 +5,8 @@
 #include <stddef.h>
 
 enum {
-  GAME_MAX_WIDTH = 40,
-  GAME_MAX_HEIGHT = 24,
+  GAME_MAX_WIDTH = 64,
+  GAME_MAX_HEIGHT = 64,
   GAME_MAX_HISTORY = 4096,
 };
 

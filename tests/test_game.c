@@ -4,6 +4,7 @@
 
 #include <ctype.h>
 #include <stddef.h>
+#include <string.h>
 
 static Game game;
 
@@ -105,6 +106,42 @@ static void test_load_marks_outside_as_void(void) {
   EXPECT(game_load(&game, "  ####\n###@ #\n#.$  #\n######\n", NULL));
   EXPECT_EQ(game_cell(&game, 0, 0), CELL_VOID);
   EXPECT_EQ(game_cell(&game, 4, 1), CELL_FLOOR);
+}
+
+/* A closed room w cells wide and h tall with one box next to the player and
+   a goal next to the box. */
+static void make_room(char *buf, int w, int h) {
+  char *p = buf;
+  for (int y = 0; y < h; y++) {
+    for (int x = 0; x < w; x++) {
+      char c = ' ';
+      if (x == 0 || y == 0 || x == w - 1 || y == h - 1) {
+        c = '#';
+      } else if (y == 1 && x <= 3) {
+        c = "@$."[x - 1];
+      }
+      *p++ = c;
+    }
+    *p++ = '\n';
+  }
+  *p = '\0';
+}
+
+static void test_load_size_limit(void) {
+  static char buf[(GAME_MAX_WIDTH + 2) * (GAME_MAX_HEIGHT + 2) + 1];
+  const char *err = NULL;
+
+  make_room(buf, GAME_MAX_WIDTH, GAME_MAX_HEIGHT);
+  EXPECT(game_load(&game, buf, &err));
+  EXPECT_EQ(game.width, GAME_MAX_WIDTH);
+  EXPECT_EQ(game.height, GAME_MAX_HEIGHT);
+
+  make_room(buf, GAME_MAX_WIDTH + 1, 5);
+  EXPECT(!game_load(&game, buf, &err));
+  EXPECT(err != NULL && strstr(err, "64x64") != NULL);
+
+  make_room(buf, 5, GAME_MAX_HEIGHT + 1);
+  EXPECT(!game_load(&game, buf, NULL));
 }
 
 static void test_load_errors(void) {
@@ -344,6 +381,7 @@ int main(void) {
   RUN_TEST(test_load_valid);
   RUN_TEST(test_load_marks_outside_as_void);
   RUN_TEST(test_load_errors);
+  RUN_TEST(test_load_size_limit);
   RUN_TEST(test_move_and_push);
   RUN_TEST(test_cannot_push_two_boxes);
   RUN_TEST(test_undo);

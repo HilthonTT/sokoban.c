@@ -18,6 +18,9 @@ static bool is_wall(const Game *game, int x, int y) {
          game->tiles[y][x] == TILE_VOID;
 }
 
+_Static_assert(GAME_MAX_WIDTH == 64 && GAME_MAX_HEIGHT == 64,
+               "update the size in game_load's error message");
+
 static bool set_error(const char **err, const char *msg) {
   if (err != NULL) {
     *err = msg;
@@ -87,7 +90,7 @@ bool game_load(Game *game, const char *level, const char **err) {
     }
 
     if (x >= GAME_MAX_WIDTH || y >= GAME_MAX_HEIGHT) {
-      return set_error(err, "level is too large");
+      return set_error(err, "level is larger than 64x64");
     }
 
     switch (*c) {
