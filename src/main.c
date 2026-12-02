@@ -512,9 +512,30 @@ static bool start(App *app, int level, const char *import_path) {
 #if WEB_BUILD
 /* One frame of the browser build, which waits for the saved files to load
    from the browser's storage before it starts. */
+/* raylib fits the canvas to the browser window without telling Emscripten's
+   GLFW, which goes on scaling mouse positions by the window size it last
+   knew: the 1024x768 the game opened with. Passing every new size on keeps
+   the mouse under the pointer. Fullscreen is left to GLFW, which sizes the
+   canvas to the screen itself. */
+static void sync_window_size(void) {
+  static int synced_w = 0;
+  static int synced_h = 0;
+  int w = GetScreenWidth();
+  int h = GetScreenHeight();
+
+  if ((w != synced_w || h != synced_h) && !IsWindowFullscreen() &&
+      !IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
+    SetWindowSize(w, h);
+    synced_w = w;
+    synced_h = h;
+  }
+}
+
 static void web_frame(void *arg) {
   static bool started = false;
   App *app = arg;
+
+  sync_window_size();
 
   if (!started) {
     if (!web_storage_is_ready()) {
