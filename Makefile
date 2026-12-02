@@ -120,6 +120,11 @@ ifdef WEB
              -sEXPORTED_RUNTIME_METHODS=HEAPF32 \
              --js-library web/library.js --shell-file web/shell.html \
              --preload-file levels/examples.xsb@/levels/examples.xsb
+  # emcc optimizes the JavaScript at link time, and without an -O flag
+  # there it ships the unoptimized runtime with its debug checks.
+  ifeq ($(BUILD),release)
+    LDFLAGS += -O2
+  endif
 endif
 
 ifeq ($(WERROR),1)
@@ -240,6 +245,8 @@ social-preview: | $(RAYLIB_HEADER)
 # been run, the game itself goes in play/.
 SITE_DIR := build/site
 WEB_OUT  := build/release-web/$(TARGET)
+# Tags the web build's file addresses, so each deploy bypasses old caches.
+SITE_BUILD := $(or $(shell git rev-parse --short HEAD 2>/dev/null),$(shell date +%s))
 
 site:
 	rm -rf $(SITE_DIR)
@@ -249,7 +256,9 @@ site:
 	cp docs/*.png docs/*.gif $(SITE_DIR)/media/
 	@if [ -f $(WEB_OUT).html ]; then \
 	  mkdir -p $(SITE_DIR)/play; \
-	  cp $(WEB_OUT).html $(SITE_DIR)/play/index.html; \
+	  sed -e 's/__SOKOBANI_BUILD__/$(SITE_BUILD)/' \
+	      -e 's/src="$(TARGET)\.js"/src="$(TARGET).js?v=$(SITE_BUILD)"/' \
+	      $(WEB_OUT).html > $(SITE_DIR)/play/index.html; \
 	  cp $(WEB_OUT).js $(WEB_OUT).wasm $(WEB_OUT).data $(SITE_DIR)/play/; \
 	  echo "included the web build in play/"; \
 	fi

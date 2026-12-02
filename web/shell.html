@@ -53,8 +53,15 @@
       }
     });
 
+    // make site replaces this with the commit the build came from, and adds
+    // it to the address of every file the game loads, so a browser never
+    // runs the game with files cached from an earlier deploy.
+    const build = "__SOKOBANI_BUILD__";
+
     var Module = {
       canvas: canvas,
+      locateFile: (path, prefix) =>
+        prefix + path + (build.startsWith("__") ? "" : "?v=" + build),
       onRuntimeInitialized: () => {
         status.remove();
         canvas.focus();
