@@ -651,7 +651,9 @@ static bool all_solved(const App *app) {
 
 static void step_level(App *app, int delta, bool unsolved_only) {
   int count = levels_count();
-  for (int i = 1; i <= count; i++) {
+  /* Only the other levels: landing back on this one would reload it and
+     throw away the moves made in it. */
+  for (int i = 1; i < count; i++) {
     int level = ((app->level + delta * i) % count + count) % count;
     if (!unsolved_only || !app->solved[level]) {
       play_load_level(app, level);
@@ -659,7 +661,8 @@ static void step_level(App *app, int delta, bool unsolved_only) {
     }
   }
 
-  app_message(app, "Every level is solved");
+  app_message(app, app->solved[app->level] ? "Every level is solved"
+                                           : "Every other level is solved");
 }
 
 static void next_level(App *app) {
@@ -1196,6 +1199,14 @@ static void update(App *app, float dt) {
   }
 
   if (update_commands(app) || app->complete) {
+    return;
+  }
+
+  /* Solved, and waiting for the last move's animation before the dialog
+     opens: a move made now would count against the result, or push a box
+     back off its goal. Queued moves still play out. */
+  if (game_is_solved(&app->game)) {
+    run_queue(app);
     return;
   }
 
