@@ -17,6 +17,8 @@ typedef struct {
   int pushes;
   /* Fewest pushes known for the level, from the solver or the player. */
   int par;
+  /* Most coins picked up in one solution. */
+  int coins;
 } ProgressRecord;
 
 uint64_t progress_key(const char *level);
@@ -27,6 +29,10 @@ const ProgressRecord *progress_find(uint64_t key);
 /* Records a solution. A par of 0 leaves the stored par as it is. Returns
    true if it set a new best for moves or pushes, including a first solve. */
 bool progress_record(uint64_t key, int moves, int pushes, int par);
+
+/* Records the coins picked up in a solution of a level that has a record.
+   Returns true if that is more than before. */
+bool progress_record_coins(uint64_t key, int coins);
 
 /* Stars for a solution with this many pushes: 3 at or under par, 2 within a
    quarter over it (at least 2 pushes), 1 otherwise. 3 if par is unknown. */

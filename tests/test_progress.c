@@ -94,11 +94,29 @@ static void test_skips_bad_lines(void) {
 }
 
 static void test_rejects_unknown_file(void) {
-  write_file("sokobani progress 2\n00000000000000aa 10 4 4\n");
+  write_file("sokobani progress 3\n00000000000000aa 10 4 4\n");
   EXPECT(!progress_load(PATH));
   EXPECT_EQ(progress_count(), 0);
   write_file("");
   EXPECT(!progress_load(PATH));
+  remove(PATH);
+}
+
+static void test_coins(void) {
+  progress_clear();
+  EXPECT(!progress_record_coins(5, 2));
+  progress_record(5, 10, 4, 4);
+  EXPECT(progress_record_coins(5, 2));
+  EXPECT(!progress_record_coins(5, 1));
+  EXPECT(progress_save(PATH));
+  EXPECT(progress_load(PATH));
+  const ProgressRecord *r = progress_find(5);
+  EXPECT(r != NULL && r->coins == 2);
+
+  write_file("sokobani progress 1\n00000000000000aa 10 4 4\n");
+  EXPECT(progress_load(PATH));
+  r = progress_find(0xaa);
+  EXPECT(r != NULL && r->coins == 0);
   remove(PATH);
 }
 
@@ -117,6 +135,7 @@ int main(void) {
   RUN_TEST(test_missing_file);
   RUN_TEST(test_skips_bad_lines);
   RUN_TEST(test_rejects_unknown_file);
+  RUN_TEST(test_coins);
   RUN_TEST(test_save_fails_cleanly);
 
   return TEST_REPORT();

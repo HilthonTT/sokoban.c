@@ -5,7 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const char HEADER[] = "sokobani progress 1";
+static const char HEADER[] = "sokobani progress 2";
+/* Version 1 files lack the coins column, and are read the same way. */
+static const char HEADER_V1[] = "sokobani progress 1";
 
 static ProgressRecord records[PROGRESS_MAX];
 static int record_count = 0;
@@ -72,6 +74,16 @@ bool progress_record(uint64_t key, int moves, int pushes, int par) {
   return better;
 }
 
+bool progress_record_coins(uint64_t key, int coins) {
+  ProgressRecord *record = find(key);
+  if (record == NULL || coins <= record->coins) {
+    return false;
+  }
+
+  record->coins = coins;
+  return true;
+}
+
 int progress_stars_for(int pushes, int par) {
   if (par <= 0 || pushes <= par) {
     return 3;
@@ -113,6 +125,14 @@ static bool parse_line(const char *line, ProgressRecord *out) {
     p = end;
   }
 
+  long coins = strtol(p, &end, 10);
+  if (end == p) {
+    coins = 0;
+  } else if (coins < 0 || coins > 1000000) {
+    return false;
+  }
+
+  p = end;
   while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
     p++;
   }
@@ -124,7 +144,8 @@ static bool parse_line(const char *line, ProgressRecord *out) {
   *out = (ProgressRecord){.key = (uint64_t)key,
                           .moves = (int)values[0],
                           .pushes = (int)values[1],
-                          .par = (int)values[2]};
+                          .par = (int)values[2],
+                          .coins = (int)coins};
   return true;
 }
 
@@ -138,7 +159,8 @@ bool progress_load(const char *path) {
 
   char line[256];
   bool ok = fgets(line, sizeof(line), file) != NULL &&
-            strncmp(line, HEADER, sizeof(HEADER) - 1) == 0 &&
+            (strncmp(line, HEADER, sizeof(HEADER) - 1) == 0 ||
+             strncmp(line, HEADER_V1, sizeof(HEADER_V1) - 1) == 0) &&
             strspn(line + sizeof(HEADER) - 1, " \t\r\n") ==
                 strlen(line + sizeof(HEADER) - 1);
 
@@ -146,6 +168,7 @@ bool progress_load(const char *path) {
     ProgressRecord record;
     if (line[0] != '#' && parse_line(line, &record)) {
       progress_record(record.key, record.moves, record.pushes, record.par);
+      progress_record_coins(record.key, record.coins);
     }
   }
 
@@ -164,11 +187,11 @@ bool progress_save(const char *path) {
     return false;
   }
 
-  bool ok = fprintf(file, "%s\n# level moves pushes par\n", HEADER) > 0;
+  bool ok = fprintf(file, "%s\n# level moves pushes par coins\n", HEADER) > 0;
   for (int i = 0; ok && i < record_count; i++) {
     const ProgressRecord *r = &records[i];
-    ok = fprintf(file, "%016llx %d %d %d\n", (unsigned long long)r->key,
-                 r->moves, r->pushes, r->par) > 0;
+    ok = fprintf(file, "%016llx %d %d %d %d\n", (unsigned long long)r->key,
+                 r->moves, r->pushes, r->par, r->coins) > 0;
   }
 
   return textfile_commit(file, tmp, path, ok);
