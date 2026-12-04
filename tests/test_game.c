@@ -377,6 +377,192 @@ static void test_no_false_deadlocks(void) {
   }
 }
 
+static void test_colored_boxes(void) {
+  EXPECT(game_load(&game, "########\n#@R b r#\n# B    #\n########\n", NULL));
+  EXPECT_EQ(game_box(&game, 2, 1), COLOR_RED);
+  EXPECT_EQ(game_box(&game, 2, 2), COLOR_BLUE);
+  EXPECT_EQ(game_goal(&game, 4, 1), COLOR_BLUE);
+  EXPECT_EQ(game_goal(&game, 6, 1), COLOR_RED);
+  EXPECT_EQ(game_box(&game, 3, 1), -1);
+  game_move(&game, DIR_RIGHT);
+  game_move(&game, DIR_RIGHT);
+  /* A red box on a blue goal does not count. */
+  EXPECT_EQ(game_cell(&game, 4, 1), CELL_BOX);
+  EXPECT_EQ(game_boxes_on_goal(&game), 0);
+  game_move(&game, DIR_RIGHT);
+  game_move(&game, DIR_RIGHT);
+  EXPECT_EQ(game_cell(&game, 6, 1), CELL_BOX_ON_GOAL);
+  EXPECT_EQ(game_boxes_on_goal(&game), 1);
+  EXPECT(!game_is_solved(&game));
+
+  /* Each color needs as many boxes as goals. */
+  EXPECT(!game_load(&game, "######\n#@Rb #\n######\n", NULL));
+}
+
+static void test_water(void) {
+  EXPECT(game_load(&game, "#######\n#@$~ .#\n#  $  #\n#######\n", NULL));
+  EXPECT_EQ(game_floor(&game, 3, 1), FLOOR_WATER);
+  EXPECT_EQ(game.box_count, 2);
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_PUSH);
+  EXPECT(game.last.sank);
+  EXPECT_EQ(game.box_count, 1);
+  EXPECT_EQ(game_floor(&game, 3, 1), FLOOR_PLAIN);
+  EXPECT_EQ(game_box(&game, 3, 1), -1);
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_STEP);
+  EXPECT(game_undo(&game));
+  EXPECT(game_undo(&game));
+  EXPECT_EQ(game_floor(&game, 3, 1), FLOOR_WATER);
+  EXPECT_EQ(game_box(&game, 2, 1), COLOR_PLAIN);
+  EXPECT_EQ(game.box_count, 2);
+  EXPECT(game_redo(&game));
+  EXPECT_EQ(game.box_count, 1);
+
+  /* The player cannot wade in. */
+  EXPECT(game_load(&game, "######\n#@~$.#\n#    #\n######\n", NULL));
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_BLOCKED);
+
+  /* Without water or plates, spare boxes are an error. */
+  EXPECT(!game_load(&game, "#######\n#@$$ .#\n#######\n", NULL));
+  EXPECT(!game_load(&game, "#####\n#@$~#\n#####\n", NULL));
+}
+
+static void test_ice(void) {
+  EXPECT(game_load(&game, "########\n#@$===.#\n########\n", NULL));
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_PUSH);
+  EXPECT_EQ(game.last.slid, 3);
+  EXPECT(game_is_solved(&game));
+  EXPECT_EQ(game.pushes, 1);
+  EXPECT(game_undo(&game));
+  EXPECT_EQ(game_box(&game, 2, 1), COLOR_PLAIN);
+  EXPECT_EQ(game_box(&game, 6, 1), -1);
+
+  /* A box stops on ice against another box. */
+  EXPECT(game_load(&game, "#########\n#@$==$..#\n#########\n", NULL));
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_PUSH);
+  EXPECT_EQ(game_box(&game, 4, 1), COLOR_PLAIN);
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_STEP);
+}
+
+static void test_plates_and_doors(void) {
+  EXPECT(game_load(&game, "########\n#@ $^  #\n#|######\n#   $ .#\n########\n",
+                   NULL));
+  EXPECT(!game.doors_open);
+  EXPECT_EQ(game_move(&game, DIR_DOWN), MOVE_BLOCKED);
+  game_move(&game, DIR_RIGHT);
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_PUSH);
+  EXPECT(game.doors_open);
+  EXPECT(game.last.doors_changed);
+  game_move(&game, DIR_LEFT);
+  game_move(&game, DIR_LEFT);
+  EXPECT_EQ(game_move(&game, DIR_DOWN), MOVE_STEP);
+  EXPECT(game_undo(&game));
+  EXPECT(game_undo(&game));
+  EXPECT(game_undo(&game));
+  EXPECT(game_undo(&game));
+  EXPECT(!game.doors_open);
+
+  EXPECT(!game_load(&game, "######\n#@$.|#\n######\n", NULL));
+}
+
+static void test_pulls(void) {
+  EXPECT(game_load(&game, "#######\n# @$ .#\n#######\nPulls: 1\n", NULL));
+  EXPECT_EQ(game.pulls_left, 1);
+  EXPECT_EQ(game_move(&game, (Direction)(DIR_LEFT | DIR_PULL)), MOVE_PULL);
+  EXPECT_EQ(game_box(&game, 2, 1), COLOR_PLAIN);
+  EXPECT_EQ(game.player_x, 1);
+  EXPECT_EQ(game.pulls_left, 0);
+  EXPECT_EQ(game.pushes, 1);
+  EXPECT(game_undo(&game));
+  EXPECT_EQ(game_box(&game, 3, 1), COLOR_PLAIN);
+  EXPECT_EQ(game.pulls_left, 1);
+  EXPECT(game_redo(&game));
+  EXPECT(game_undo(&game));
+  game_move(&game, (Direction)(DIR_LEFT | DIR_PULL));
+  game_move(&game, DIR_RIGHT);
+  game_move(&game, DIR_LEFT);
+  game_move(&game, DIR_RIGHT);
+  /* Out of pulls, a pull is an ordinary step. */
+  EXPECT_EQ(game_move(&game, (Direction)(DIR_LEFT | DIR_PULL)), MOVE_STEP);
+  EXPECT_EQ(game_box(&game, 3, 1), COLOR_PLAIN);
+
+  EXPECT(!game_load(&game, "#####\n#@$.#\n#####\nPulls: x\n", NULL));
+  EXPECT(!game_load(&game, "#####\n#@$.#\n#####\nPulls: 100\n", NULL));
+  EXPECT(!game_load(&game, "#####\n#@$.#\n#####\nWhat: 1\n", NULL));
+}
+
+static void test_coins(void) {
+  EXPECT(game_load(&game, "######\n#@o$.#\n######\n", NULL));
+  EXPECT_EQ(game.coin_count, 1);
+  EXPECT(game_coin(&game, 2, 1));
+  EXPECT_EQ(game_move(&game, DIR_RIGHT), MOVE_STEP);
+  EXPECT(game.last.coin);
+  EXPECT_EQ(game.coins_taken, 1);
+  EXPECT(!game_coin(&game, 2, 1));
+  EXPECT(game_undo(&game));
+  EXPECT(game_coin(&game, 2, 1));
+  EXPECT_EQ(game.coins_taken, 0);
+}
+
+static void test_deadlocks_with_mechanics(void) {
+  GameMask dead;
+
+  /* Pulls left can free a box from a corner. */
+  EXPECT(game_load(&game, "######\n#$@ .#\n#    #\n######\nPulls: 1\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 0);
+  EXPECT(game_load(&game, "######\n#$@ .#\n#    #\n######\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 1);
+
+  /* A spare box may be stuck. */
+  EXPECT(game_load(
+      &game, "#######\n#$@ ~.#\n#     #\n#  $  #\n#     #\n#######\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 0);
+
+  /* Unless it is the last of its color. */
+  EXPECT(game_load(
+      &game, "#######\n#R@ ~r#\n#     #\n#  $  #\n#     #\n#######\n", NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 1);
+  EXPECT(dead[1][1]);
+
+  /* Only a red goal is live for a red box. */
+  EXPECT(game_load(
+      &game, "#######\n#     #\n# R b #\n#    r#\n#@ B  #\n#     #\n#######\n",
+      NULL));
+  EXPECT_EQ(game_deadlocks(&game, dead), 0);
+  game_move(&game, DIR_UP);
+  game_move(&game, DIR_RIGHT);
+  /* Pushed up against the top wall, where no red goal lies. */
+  EXPECT_EQ(game_move(&game, DIR_UP), MOVE_PUSH);
+  EXPECT_EQ(game_deadlocks(&game, dead), 1);
+  EXPECT(dead[1][2]);
+}
+
+static void test_export_layers(void) {
+  static Game copy;
+  char buf[512];
+  EXPECT(game_load(&game,
+                   "#########\n#@R b r #\n# B ^ o #\n#  =   |#\n#########\n"
+                   "Pulls: 2\n",
+                   NULL));
+  game_move(&game, DIR_RIGHT);
+  game_move(&game, DIR_RIGHT);
+  EXPECT(game_export(&game, buf, sizeof(buf)));
+  EXPECT(strstr(buf, "Floor:") != NULL);
+  EXPECT(strstr(buf, "Pulls: 2") != NULL);
+  EXPECT(game_load(&copy, buf, NULL));
+
+  for (int y = 0; y < game.height; y++) {
+    for (int x = 0; x < game.width; x++) {
+      EXPECT_EQ(game_floor(&copy, x, y), game_floor(&game, x, y));
+      EXPECT_EQ(game_box(&copy, x, y), game_box(&game, x, y));
+      EXPECT_EQ(game_goal(&copy, x, y), game_goal(&game, x, y));
+      EXPECT_EQ(game_coin(&copy, x, y), game_coin(&game, x, y));
+    }
+  }
+
+  EXPECT_EQ(copy.player_x, game.player_x);
+  EXPECT_EQ(copy.pulls_left, 2);
+}
+
 int main(void) {
   RUN_TEST(test_load_valid);
   RUN_TEST(test_load_marks_outside_as_void);
@@ -394,6 +580,14 @@ int main(void) {
   RUN_TEST(test_export_round_trip);
   RUN_TEST(test_deadlocks);
   RUN_TEST(test_no_false_deadlocks);
+  RUN_TEST(test_colored_boxes);
+  RUN_TEST(test_water);
+  RUN_TEST(test_ice);
+  RUN_TEST(test_plates_and_doors);
+  RUN_TEST(test_pulls);
+  RUN_TEST(test_coins);
+  RUN_TEST(test_deadlocks_with_mechanics);
+  RUN_TEST(test_export_layers);
 
   return TEST_REPORT();
 }

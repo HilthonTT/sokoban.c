@@ -128,6 +128,34 @@ static void test_overlong_line(void) {
   EXPECT_EQ(levels_count_text(text), 1);
 }
 
+static void test_import_mechanics(void) {
+  int first = -1;
+  const char *text = "Title: Pulled\n"
+                     "Pulls: 2\n"
+                     "######\n"
+                     "#$@ .#\n"
+                     "#    #\n"
+                     "######\n"
+                     "\n"
+                     "Title: Layered\n"
+                     "#######\n"
+                     "#@R ~r#\n"
+                     "# ^ |o#\n"
+                     "#######\n"
+                     "Floor:\n"
+                     "#######\n"
+                     "#  =  #\n"
+                     "#######\n"
+                     "Pulls: 1\n";
+  EXPECT_EQ(levels_import(text, "mechanics", &first), 2);
+  EXPECT(strcmp(levels_get(first),
+                "######\n#$@ .#\n#    #\n######\nPulls: 2\n") == 0);
+  EXPECT(strcmp(levels_get(first + 1),
+                "#######\n#@R ~r#\n# ^ |o#\n#######\nFloor:\n#######\n"
+                "#  =  #\n#######\nPulls: 1\n") == 0);
+  EXPECT(strcmp(levels_title(first + 1), "Layered") == 0);
+}
+
 int main(void) {
   RUN_TEST(test_import);
   RUN_TEST(test_import_skips_duplicates);
@@ -136,6 +164,7 @@ int main(void) {
   RUN_TEST(test_long_utf8_title);
   RUN_TEST(test_packs);
   RUN_TEST(test_overlong_line);
+  RUN_TEST(test_import_mechanics);
   levels_free();
 
   return TEST_REPORT();

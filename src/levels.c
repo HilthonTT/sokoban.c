@@ -390,7 +390,7 @@ int levels_pack_size(int pack) {
 static bool is_board_line(const char *line, size_t len) {
   bool wall = false;
   for (size_t i = 0; i < len; i++) {
-    if (strchr("#@+$*.-_ ", line[i]) == NULL) {
+    if (strchr("#@+$*.-_ RBGrbg=~^|o", line[i]) == NULL) {
       return false;
     }
 
@@ -587,8 +587,41 @@ int levels_count_text(const char *text) {
   return import_text(text, &state);
 }
 
+/* Appends a line and its newline to the board in buf. Returns false if it
+   does not fit. */
+static bool append_line(char *buf, size_t *len, const char *line,
+                        size_t line_len) {
+  if (line_len + 2 > BOARD_BUF - *len) {
+    return false;
+  }
+
+  memcpy(buf + *len, line, line_len);
+  *len += line_len;
+  buf[(*len)++] = '\n';
+  buf[*len] = '\0';
+
+  return true;
+}
+
+/* Adds the board in buf, with the "Pulls:" line that came before it if it
+   has none of its own, and forgets that line. */
+static void finish_board(ImportState *state, char *buf, size_t len,
+                         const char **pulls, size_t *pulls_len,
+                         const char *title, size_t title_len) {
+  if (*pulls != NULL && strstr(buf, "Pulls:") == NULL) {
+    append_line(buf, &len, *pulls, *pulls_len);
+  }
+
+  *pulls = NULL;
+  *pulls_len = 0;
+  add_level(state, buf, title, title_len);
+}
+
 static int import_text(const char *text, ImportState *state) {
   char buf[BOARD_BUF];
+  /* A "Pulls:" line seen before any board, for the next one. */
+  const char *pulls = NULL;
+  size_t pulls_len = 0;
   size_t len = 0;
   bool overflow = false;
   const char *title = NULL;
@@ -613,9 +646,20 @@ static int import_text(const char *text, ImportState *state) {
       trimmed--;
     }
 
-    if (is_board_line(line, trimmed)) {
+    bool board = len > 0 && !overflow;
+    if (board && !waiting && starts_with(line, trimmed, "floor:")) {
+      /* The floor grid under the board, which goes on in the next lines. */
+      overflow = !append_line(buf, &len, "Floor:", 6);
+    } else if (starts_with(line, trimmed, "pulls:")) {
+      if (board) {
+        overflow = !append_line(buf, &len, line, trimmed);
+      } else {
+        pulls = line;
+        pulls_len = trimmed;
+      }
+    } else if (is_board_line(line, trimmed)) {
       if (waiting) {
-        add_level(state, buf, title, title_len);
+        finish_board(state, buf, len, &pulls, &pulls_len, title, title_len);
         waiting = false;
         len = 0;
         title_len = 0;
@@ -641,7 +685,7 @@ static int import_text(const char *text, ImportState *state) {
           waiting = true;
           title_len = 0;
         } else {
-          add_level(state, buf, title, title_len);
+          finish_board(state, buf, len, &pulls, &pulls_len, title, title_len);
           len = 0;
           title_len = 0;
         }
@@ -667,7 +711,7 @@ static int import_text(const char *text, ImportState *state) {
 
   if (len > 0 && !overflow) {
     buf[len] = '\0';
-    add_level(state, buf, title, title_len);
+    finish_board(state, buf, len, &pulls, &pulls_len, title, title_len);
   }
 
   return state->added;

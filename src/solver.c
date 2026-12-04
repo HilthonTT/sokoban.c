@@ -8,7 +8,7 @@
 
 enum {
   W = GAME_MAX_WIDTH,
-  CELLS = GAME_MAX_WIDTH * GAME_MAX_HEIGHT,
+  CELLS = GAME_CELLS,
   MAX_BOXES = 64,
   NO_DIST = 0xFFFF,
   MAX_STATE_BYTES = 64 * 1024 * 1024,
@@ -22,7 +22,16 @@ enum {
   FREEZE_BUDGET = 4096,
   /* An estimate never reaches this; it is the low part of a heap key. */
   ESTIMATE_RANGE = 1 << 20,
+  /* A box in a state is its color above its cell, or BOX_GONE once it has
+     sunk. Sorting puts sunk boxes last. */
+  BOX_CELL_BITS = 12,
+  BOX_CELL_MASK = (1 << BOX_CELL_BITS) - 1,
+  BOX_GONE = 0xFFFF,
+  /* A push_dir with this bit was a pull. */
+  MOVE_WAS_PULL = 4,
 };
+
+_Static_assert(CELLS <= 1 << BOX_CELL_BITS, "a cell must fit in a box code");
 
 static const int STEP[4] = {-W, W, -1, 1};
 
@@ -32,16 +41,37 @@ struct SolverRun {
   int box_count;
   int weight;
   bool wall[CELLS];
-  bool goal[CELLS];
-  /* Pushes from each cell to the nearest goal, and to each goal in turn,
-     ignoring other boxes. NO_DIST where no push sequence gets there. */
-  uint16_t dist[CELLS];
-  uint16_t goal_dist[MAX_BOXES][CELLS];
+  bool ice[CELLS];
+  bool plate[CELLS];
+  bool door[CELLS];
+  /* The goal's color, or -1. */
+  int goal_color[CELLS];
+  bool has_ice;
+  bool has_pulls;
+  /* Water at the start, and its bit among a state's filled-water words. */
+  int water_count;
+  int water_cells[CELLS];
+  int water_bit[CELLS];
+  int plate_count;
+  int plate_cells[CELLS];
+
   int goal_count;
+  int goal_cells[MAX_BOXES];
+  int goal_colors[MAX_BOXES];
+  int goals_of[GAME_COLORS];
+  /* Box moves from each cell to each goal in turn, and to the nearest goal
+     of each color, ignoring other boxes. NO_DIST where none gets there. */
+  uint16_t goal_dist[MAX_BOXES][CELLS];
+  uint16_t dist[GAME_COLORS][CELLS];
+
+  /* A state is box_count box codes, then water_words of filled water, then
+     the pulls left if the level grants any: key_len words in all. */
+  int water_words;
+  int key_len;
 
   int count;
   int limit;
-  uint16_t *boxes;
+  uint16_t *keys;
   uint16_t *player;
   int *parent;
   uint16_t *push_from;
@@ -61,12 +91,15 @@ struct SolverRun {
 
   const atomic_bool *cancel;
   /* Scratch space, kept here rather than in statics so searches can run on
-     several threads at once. */
-  bool occupied[CELLS];
+     several threads at once. occupied holds 1 + the color of each box. */
+  unsigned char occupied[CELLS];
+  bool water[CELLS];
+  bool doors_open;
   bool seen[CELLS];
   bool region[CELLS];
   bool solid[CELLS];
   int freeze_budget;
+  int left_of[GAME_COLORS];
   int match_cost[MAX_BOXES + 1][MAX_BOXES + 1];
   int match_u[MAX_BOXES + 1];
   int match_v[MAX_BOXES + 1];
@@ -86,10 +119,48 @@ struct SolverRun {
   int node;
 };
 
-/* Flood fill for the player. Returns the smallest reachable cell, which
-   identifies the player's region. */
-static int reach(const Solver *s, const bool occupied[CELLS], int start,
-                 bool seen[CELLS]) {
+static int box_cell(uint16_t code) {
+  return code & BOX_CELL_MASK;
+}
+
+static int box_color(uint16_t code) {
+  return code >> BOX_CELL_BITS;
+}
+
+static uint16_t box_code(int color, int cell) {
+  return (uint16_t)((color << BOX_CELL_BITS) | cell);
+}
+
+static bool door_closed(const Solver *s, int cell) {
+  return s->door[cell] && !s->doors_open;
+}
+
+static bool player_can_enter(const Solver *s, int cell) {
+  return !s->wall[cell] && s->occupied[cell] == 0 && !s->water[cell] &&
+         !door_closed(s, cell);
+}
+
+static bool box_can_enter(const Solver *s, int cell) {
+  return !s->wall[cell] && s->occupied[cell] == 0 && !door_closed(s, cell);
+}
+
+static bool plates_held(const Solver *s) {
+  if (s->plate_count == 0) {
+    return false;
+  }
+
+  for (int i = 0; i < s->plate_count; i++) {
+    if (s->occupied[s->plate_cells[i]] == 0) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/* Flood fill for the player from start, with the boxes, water and doors in
+   the scratch state. Returns the smallest reachable cell. */
+static int reach(const Solver *s, int start, bool seen[CELLS]) {
   int queue[CELLS];
   int head = 0;
   int tail = 0;
@@ -107,7 +178,7 @@ static int reach(const Solver *s, const bool occupied[CELLS], int start,
 
     for (int d = 0; d < 4; d++) {
       int next = pos + STEP[d];
-      if (s->wall[next] || occupied[next] || seen[next]) {
+      if (seen[next] || !player_can_enter(s, next)) {
         continue;
       }
 
@@ -119,56 +190,40 @@ static int reach(const Solver *s, const bool occupied[CELLS], int start,
   return min;
 }
 
-/* Pulls a box backwards from goal, filling dist with the fewest pushes from
-   each cell to goal, ignoring other boxes. */
-static void distances_to(const Solver *s, int goal, uint16_t dist[CELLS]) {
-  int queue[CELLS];
-  int head = 0;
-  int tail = 0;
-
-  for (int i = 0; i < CELLS; i++) {
-    dist[i] = NO_DIST;
-  }
-
-  dist[goal] = 0;
-  queue[tail++] = goal;
-
-  while (head < tail) {
-    int target = queue[head++];
-    for (int d = 0; d < 4; d++) {
-      int from = target - STEP[d];
-      if (s->wall[from] || dist[from] != NO_DIST) {
-        continue;
-      }
-
-      int player = from - STEP[d];
-      if (player < 0 || player >= CELLS || s->wall[player]) {
-        continue;
-      }
-
-      dist[from] = (uint16_t)(dist[target] + 1);
-      queue[tail++] = from;
-    }
-  }
+/* The cell that names the player's region. Standing in a closed door, the
+   player can leave but not come back, so that position is its own
+   region. */
+static uint16_t region_of(Solver *s, int player, bool seen[CELLS]) {
+  int min = reach(s, player, seen);
+  return (uint16_t)(door_closed(s, player) ? player : min);
 }
 
-static void compute_distances(Solver *s) {
+static void compute_distances(Solver *s, const Game *game) {
   s->goal_count = 0;
-  for (int i = 0; i < CELLS; i++) {
-    s->dist[i] = NO_DIST;
+  for (int c = 0; c < GAME_COLORS; c++) {
+    s->goals_of[c] = 0;
+    for (int i = 0; i < CELLS; i++) {
+      s->dist[c][i] = NO_DIST;
+    }
   }
 
   for (int cell = 0; cell < CELLS && s->goal_count < MAX_BOXES; cell++) {
-    if (!s->goal[cell]) {
+    if (s->goal_color[cell] < 0) {
       continue;
     }
 
-    uint16_t *dist = s->goal_dist[s->goal_count++];
-    distances_to(s, cell, dist);
+    int color = s->goal_color[cell];
+    int g = s->goal_count++;
+    s->goal_cells[g] = cell;
+    s->goal_colors[g] = color;
+    s->goals_of[color]++;
+
+    uint16_t *dist = s->goal_dist[g];
+    game_box_distances(game, cell % W, cell / W, dist);
 
     for (int i = 0; i < CELLS; i++) {
-      if (dist[i] < s->dist[i]) {
-        s->dist[i] = dist[i];
+      if (dist[i] < s->dist[color][i]) {
+        s->dist[color][i] = dist[i];
       }
     }
   }
@@ -190,12 +245,15 @@ static bool axis_blocked(Solver *s, int cell, int step) {
   }
 
   /* Either push along this axis lands the box where it can never reach a
-     goal, so it may as well be blocked. */
-  if (s->dist[a] == NO_DIST && s->dist[b] == NO_DIST) {
+     goal, so it may as well be blocked. On ice a push can carry it
+     further, so this only holds without. */
+  const uint16_t *dist = s->dist[s->occupied[cell] - 1];
+  if (!s->has_ice && dist[a] == NO_DIST && dist[b] == NO_DIST) {
     return true;
   }
 
-  return (s->occupied[a] && frozen(s, a)) || (s->occupied[b] && frozen(s, b));
+  return (s->occupied[a] != 0 && frozen(s, a)) ||
+         (s->occupied[b] != 0 && frozen(s, b));
 }
 
 /* True if the box at cell can never be pushed again, given the boxes in
@@ -213,13 +271,22 @@ static bool frozen(Solver *s, int cell) {
   return result;
 }
 
-/* True if a box that can never move again sits off goal after a box was
-   pushed onto cell. Only the pushed box and its neighbours can have become
-   stuck. */
+static bool on_own_goal(const Solver *s, int cell) {
+  return s->occupied[cell] != 0 && s->goal_color[cell] == s->occupied[cell] - 1;
+}
+
+/* True if a box that can never move again sits off its goal after a box
+   came to rest on cell, and its color has no box to spare. Only the moved
+   box and its neighbours can have become stuck. */
 static bool freeze_deadlock(Solver *s, int cell) {
   for (int d = -1; d < 4; d++) {
     int box = d < 0 ? cell : cell + STEP[d];
-    if (!s->occupied[box] || s->goal[box]) {
+    if (s->occupied[box] == 0 || on_own_goal(s, box)) {
+      continue;
+    }
+
+    int color = s->occupied[box] - 1;
+    if (s->left_of[color] > s->goals_of[color]) {
       continue;
     }
 
@@ -232,9 +299,10 @@ static bool freeze_deadlock(Solver *s, int cell) {
   return false;
 }
 
-/* Fewest pushes to bring every box to its own goal, ignoring how the boxes
-   get in each other's way: a minimum cost assignment of boxes to goals,
-   found with the Hungarian method. Returns -1 if no assignment exists. */
+/* Fewest box moves to bring a box of the right color to every goal,
+   ignoring how the boxes get in each other's way: a minimum cost
+   assignment, found with the Hungarian method. Spare boxes go to dummy
+   goals that cost nothing. Returns -1 if no assignment exists. */
 static int match_boxes(Solver *s, const uint16_t *boxes, int n) {
   int *u = s->match_u;
   int *v = s->match_v;
@@ -244,9 +312,18 @@ static int match_boxes(Solver *s, const uint16_t *boxes, int n) {
   bool *used = s->match_used;
 
   for (int i = 1; i <= n; i++) {
+    int cell = box_cell(boxes[i - 1]);
+    int color = box_color(boxes[i - 1]);
+
     for (int j = 1; j <= n; j++) {
-      uint16_t d = s->goal_dist[j - 1][boxes[i - 1]];
-      s->match_cost[i][j] = d == NO_DIST ? UNREACHABLE : d;
+      int cost = 0;
+      if (j <= s->goal_count) {
+        uint16_t d = s->goal_colors[j - 1] == color ? s->goal_dist[j - 1][cell]
+                                                    : (uint16_t)NO_DIST;
+        cost = d == NO_DIST ? UNREACHABLE : d;
+      }
+
+      s->match_cost[i][j] = cost;
     }
   }
 
@@ -321,28 +398,39 @@ static int match_boxes(Solver *s, const uint16_t *boxes, int n) {
   return total;
 }
 
-/* A lower bound on the pushes still needed, or -1 if the boxes can never
-   all reach goals. It never drops by more than one per push, which keeps
-   a search for the fewest pushes exact. Pairing boxes with goals one to
-   one costs time cubic in the box count, but cuts the search by far more
-   than summing each box's distance to its nearest goal. */
-static int estimate(Solver *s, const uint16_t *boxes, int n) {
-  if (s->goal_count != n) {
-    return -1;
+/* A lower bound on the box moves still needed, or -1 if the boxes can
+   never fill every goal. It never drops by more than one per move, which
+   keeps a search for the fewest pushes exact: a move shifts one box along
+   one step of the distances, and a box that sinks could have gone to a
+   dummy goal before. */
+static int estimate(Solver *s, const uint16_t *boxes) {
+  int left[GAME_COLORS] = {0};
+  int n = 0;
+
+  /* Sunk boxes sort last. */
+  while (n < s->box_count && boxes[n] != BOX_GONE) {
+    left[box_color(boxes[n])]++;
+    n++;
+  }
+
+  for (int c = 0; c < GAME_COLORS; c++) {
+    if (left[c] < s->goals_of[c]) {
+      return -1;
+    }
   }
 
   return match_boxes(s, boxes, n);
 }
 
-static uint16_t *node_boxes(const Solver *s, int node) {
-  return s->boxes + (size_t)node * (size_t)s->box_count;
+static uint16_t *node_key_words(const Solver *s, int node) {
+  return s->keys + (size_t)node * (size_t)s->key_len;
 }
 
-static size_t hash_state(const Solver *s, const uint16_t *boxes,
+static size_t hash_state(const Solver *s, const uint16_t *key,
                          uint16_t player) {
   uint64_t h = 1469598103934665603u;
-  for (int i = 0; i < s->box_count; i++) {
-    h = (h ^ boxes[i]) * 1099511628211u;
+  for (int i = 0; i < s->key_len; i++) {
+    h = (h ^ key[i]) * 1099511628211u;
   }
 
   h = (h ^ player) * 1099511628211u;
@@ -353,16 +441,16 @@ static size_t hash_state(const Solver *s, const uint16_t *boxes,
 /* Returns the node holding this state, creating it if needed. Sets *added
    when a new node was created, and returns -1 when the node limit is
    reached. */
-static int intern(Solver *s, const uint16_t *boxes, uint16_t player,
+static int intern(Solver *s, const uint16_t *key, uint16_t player,
                   bool *added) {
-  size_t size = (size_t)s->box_count * sizeof(boxes[0]);
-  size_t slot = hash_state(s, boxes, player) & s->mask;
+  size_t size = (size_t)s->key_len * sizeof(key[0]);
+  size_t slot = hash_state(s, key, player) & s->mask;
 
   *added = false;
   while (s->table[slot] != 0) {
     int node = s->table[slot] - 1;
     if (s->player[node] == player &&
-        memcmp(node_boxes(s, node), boxes, size) == 0) {
+        memcmp(node_key_words(s, node), key, size) == 0) {
       return node;
     }
 
@@ -374,7 +462,7 @@ static int intern(Solver *s, const uint16_t *boxes, uint16_t player,
   }
 
   int node = s->count++;
-  memcpy(node_boxes(s, node), boxes, size);
+  memcpy(node_key_words(s, node), key, size);
   s->player[node] = player;
   s->table[slot] = node + 1;
 
@@ -469,19 +557,36 @@ static bool solver_init(Solver *s, const Game *game, SolverMode mode,
      position taken from the heap has the fewest pushes. Weight 2 leans on
      the estimate to finish sooner. */
   s->weight = mode == SOLVER_FEWEST_PUSHES ? 1 : 2;
+  s->has_ice = game->has_ice;
+  s->has_pulls = game->pulls_max > 0;
 
   for (int y = 0; y < GAME_MAX_HEIGHT; y++) {
     for (int x = 0; x < W; x++) {
-      Cell cell = game_cell(game, x, y);
-      s->wall[y * W + x] = cell == CELL_VOID || cell == CELL_WALL;
-      s->goal[y * W + x] = cell == CELL_GOAL || cell == CELL_BOX_ON_GOAL ||
-                           cell == CELL_PLAYER_ON_GOAL;
+      int cell = y * W + x;
+      Floor floor = game_floor(game, x, y);
+      s->wall[cell] = floor == FLOOR_VOID || floor == FLOOR_WALL;
+      s->ice[cell] = floor == FLOOR_ICE;
+      s->plate[cell] = floor == FLOOR_PLATE;
+      s->door[cell] = floor == FLOOR_DOOR;
+      s->goal_color[cell] = game_goal(game, x, y);
+
+      if (floor == FLOOR_WATER) {
+        s->water_bit[cell] = s->water_count;
+        s->water_cells[s->water_count++] = cell;
+      }
+
+      if (floor == FLOOR_PLATE) {
+        s->plate_cells[s->plate_count++] = cell;
+      }
     }
   }
 
-  compute_distances(s);
+  compute_distances(s, game);
 
-  size_t per_node = (size_t)s->box_count * sizeof(uint16_t) + 48;
+  s->water_words = (s->water_count + 15) / 16;
+  s->key_len = s->box_count + s->water_words + (s->has_pulls ? 1 : 0);
+
+  size_t per_node = (size_t)s->key_len * sizeof(uint16_t) + 48;
   size_t max_nodes = MAX_STATE_BYTES / per_node;
   s->limit = node_limit < (int)max_nodes ? node_limit : (int)max_nodes;
   size_t table_size = 1;
@@ -493,7 +598,7 @@ static bool solver_init(Solver *s, const Game *game, SolverMode mode,
   s->mask = table_size - 1;
 
   size_t n = (size_t)s->limit;
-  s->boxes = malloc(n * (size_t)s->box_count * sizeof(uint16_t));
+  s->keys = malloc(n * (size_t)s->key_len * sizeof(uint16_t));
   s->player = malloc(n * sizeof(uint16_t));
   s->parent = malloc(n * sizeof(int));
   s->push_from = malloc(n * sizeof(uint16_t));
@@ -505,14 +610,14 @@ static bool solver_init(Solver *s, const Game *game, SolverMode mode,
   s->heap_pos = malloc(n * sizeof(int));
   s->table = calloc(table_size, sizeof(int));
 
-  return s->boxes != NULL && s->player != NULL && s->parent != NULL &&
+  return s->keys != NULL && s->player != NULL && s->parent != NULL &&
          s->push_from != NULL && s->push_dir != NULL && s->cost != NULL &&
          s->estimate != NULL && s->heap != NULL && s->heap_key != NULL &&
          s->heap_pos != NULL && s->table != NULL;
 }
 
 static void solver_free(Solver *s) {
-  free(s->boxes);
+  free(s->keys);
   free(s->player);
   free(s->parent);
   free(s->push_from);
@@ -526,7 +631,35 @@ static void solver_free(Solver *s) {
   free(s);
 }
 
-/* Records that child is reached from node by pushing the box at box in
+static bool water_filled(const Solver *s, const uint16_t *key, int bit) {
+  return (key[s->box_count + bit / 16] >> (bit % 16) & 1u) != 0;
+}
+
+/* Sets the scratch state (boxes, water, doors and boxes left per color)
+   from key. */
+static void load_state(Solver *s, const uint16_t *key) {
+  memset(s->occupied, 0, CELLS);
+  for (int c = 0; c < GAME_COLORS; c++) {
+    s->left_of[c] = 0;
+  }
+
+  for (int i = 0; i < s->box_count && key[i] != BOX_GONE; i++) {
+    s->occupied[box_cell(key[i])] = (unsigned char)(box_color(key[i]) + 1);
+    s->left_of[box_color(key[i])]++;
+  }
+
+  for (int i = 0; i < s->water_count; i++) {
+    s->water[s->water_cells[i]] = !water_filled(s, key, i);
+  }
+
+  s->doors_open = plates_held(s);
+}
+
+static int pulls_left(const Solver *s, const uint16_t *key) {
+  return s->has_pulls ? key[s->key_len - 1] : 0;
+}
+
+/* Records that child is reached from node by moving the box at box in
    direction d, if that is cheaper than any way found so far. */
 static void relax(Solver *s, int node, int child, bool added, int box, int d,
                   int est) {
@@ -551,17 +684,15 @@ static void relax(Solver *s, int node, int child, bool added, int box, int d,
 /* Puts the start position in the heap. Returns false if the search is over
    before it starts: no solution can exist or memory ran out. */
 static bool search_begin(Solver *s, const Game *game) {
-  bool *occupied = s->occupied;
-  uint16_t boxes[MAX_BOXES] = {0};
+  uint16_t key[MAX_BOXES + CELLS / 16 + 1] = {0};
   int n = 0;
   bool added = false;
 
-  memset(occupied, 0, CELLS);
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
-      if (game->boxes[y][x]) {
-        boxes[n++] = (uint16_t)(y * W + x);
-        occupied[y * W + x] = true;
+      int color = game_box(game, x, y);
+      if (color >= 0 && n < MAX_BOXES) {
+        key[n++] = box_code(color, y * W + x);
       }
     }
   }
@@ -570,20 +701,19 @@ static bool search_begin(Solver *s, const Game *game) {
     return false;
   }
 
-  int est = estimate(s, boxes, n);
+  sort_boxes(key, n);
+  if (s->has_pulls) {
+    key[s->key_len - 1] = (uint16_t)game->pulls_left;
+  }
+
+  int est = estimate(s, key);
   if (est < 0) {
     return false;
   }
 
-  for (int i = 0; i < n; i++) {
-    if (s->dist[boxes[i]] == NO_DIST) {
-      return false;
-    }
-  }
-
-  int start = game->player_y * W + game->player_x;
-  uint16_t player = (uint16_t)reach(s, occupied, start, s->seen);
-  int root = intern(s, boxes, player, &added);
+  load_state(s, key);
+  uint16_t player = region_of(s, game->player_y * W + game->player_x, s->seen);
+  int root = intern(s, key, player, &added);
 
   if (root < 0) {
     return false;
@@ -597,16 +727,151 @@ static bool search_begin(Solver *s, const Game *game) {
   return true;
 }
 
-/* Best-first search over box pushes, expanding at most steps positions.
+static bool is_solved(const Solver *s) {
+  for (int g = 0; g < s->goal_count; g++) {
+    if (s->occupied[s->goal_cells[g]] != s->goal_colors[g] + 1) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/* Adds the state reached by moving box number i (of the sorted key) from
+   cell from to cell to, or sinking it there, with the player ending on
+   player. The scratch state must already show the move. Returns false
+   when the node limit is reached. */
+static bool add_child(Solver *s, int node, const uint16_t *key, int i, int from,
+                      int to, bool sank, int player, int dir, int pulls) {
+  uint16_t next[MAX_BOXES + CELLS / 16 + 1];
+  bool added = false;
+
+  memcpy(next, key, (size_t)s->key_len * sizeof(next[0]));
+  next[i] = sank ? (uint16_t)BOX_GONE : box_code(box_color(key[i]), to);
+  sort_boxes(next, s->box_count);
+
+  if (sank) {
+    int bit = s->water_bit[to];
+    next[s->box_count + bit / 16] |= (uint16_t)(1u << (bit % 16));
+  }
+
+  if (s->has_pulls) {
+    next[s->key_len - 1] = (uint16_t)pulls;
+  }
+
+  bool open = s->doors_open;
+  s->doors_open = plates_held(s);
+  uint16_t region = region_of(s, player, s->region);
+  s->doors_open = open;
+
+  int child = intern(s, next, region, &added);
+  if (child < 0) {
+    return false;
+  }
+
+  /* A position already seen has its estimate stored, so the matching only
+     runs for new ones. */
+  int est = added ? estimate(s, next) : s->estimate[child];
+  if (est >= 0) {
+    relax(s, node, child, added, from, dir, est);
+  } else {
+    /* Dead: leave it out of the heap so it is never expanded. */
+    s->estimate[child] = -1;
+    s->heap_pos[child] = -1;
+  }
+
+  return true;
+}
+
+/* Tries every push and pull of box number i. Returns false when the node
+   limit is reached. */
+static bool expand_box(Solver *s, int node, const uint16_t *key, int i) {
+  int box = box_cell(key[i]);
+  int color = box_color(key[i]);
+  int pulls = pulls_left(s, key);
+  bool *seen = s->seen;
+  unsigned char mark = (unsigned char)(color + 1);
+  bool spare = s->left_of[color] > s->goals_of[color];
+
+  for (int d = 0; d < 4; d++) {
+    int step = STEP[d];
+
+    /* Push: the player stands behind the box. */
+    if (seen[box - step]) {
+      s->occupied[box] = 0;
+      int to = box + step;
+      bool ok = box_can_enter(s, to);
+      bool sank = ok && s->water[to];
+
+      while (ok && !sank && s->ice[to] && box_can_enter(s, to + step)) {
+        to += step;
+        sank = s->water[to];
+      }
+
+      /* Sinking the last box a goal needs, or stopping where the box can
+         never reach a goal with none to spare, is a dead end. */
+      if (ok && (sank ? s->left_of[color] - 1 < s->goals_of[color]
+                      : !spare && s->dist[color][to] == NO_DIST)) {
+        ok = false;
+      }
+
+      if (ok) {
+        if (sank) {
+          s->water[to] = false;
+          s->left_of[color]--;
+        } else {
+          s->occupied[to] = mark;
+        }
+
+        bool dead = !sank && pulls == 0 && freeze_deadlock(s, to);
+        bool room =
+            dead || add_child(s, node, key, i, box, to, sank, box, d, pulls);
+
+        if (sank) {
+          s->water[to] = true;
+          s->left_of[color]++;
+        } else {
+          s->occupied[to] = 0;
+        }
+
+        if (!room) {
+          s->occupied[box] = mark;
+          return false;
+        }
+      }
+
+      s->occupied[box] = mark;
+    }
+
+    /* Pull: the player stands on the side d points to and backs away. */
+    int to = box + step;
+    int player = to + step;
+    if (pulls > 0 && seen[to] && player_can_enter(s, player) &&
+        (spare || s->dist[color][to] != NO_DIST)) {
+      s->occupied[box] = 0;
+      s->occupied[to] = mark;
+
+      bool dead = pulls == 1 && freeze_deadlock(s, to);
+      bool room = dead || add_child(s, node, key, i, box, to, false, player,
+                                    d | MOVE_WAS_PULL, pulls - 1);
+
+      s->occupied[to] = 0;
+      s->occupied[box] = mark;
+
+      if (!room) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
+/* Best-first search over box moves, expanding at most steps positions.
    Returns true once the search is over, with the solved node, or -1, in
    s->node. */
 static bool search_steps(Solver *s, int steps) {
-  bool *occupied = s->occupied;
-  bool *seen = s->seen;
-  uint16_t boxes[MAX_BOXES] = {0};
-  uint16_t next[MAX_BOXES] = {0};
-  int n = s->box_count;
-  bool added = false;
+  uint16_t key[MAX_BOXES + CELLS / 16 + 1] = {0};
 
   for (int step = 0; step < steps; step++) {
     if (s->heap_len == 0) {
@@ -619,62 +884,19 @@ static bool search_steps(Solver *s, int steps) {
     }
 
     int node = heap_pop(s);
-    memcpy(boxes, node_boxes(s, node), (size_t)n * sizeof(boxes[0]));
+    memcpy(key, node_key_words(s, node), (size_t)s->key_len * sizeof(key[0]));
+    load_state(s, key);
 
-    bool solved = true;
-    for (int i = 0; i < n && solved; i++) {
-      solved = s->goal[boxes[i]];
-    }
-
-    if (solved) {
+    if (is_solved(s)) {
       s->node = node;
       return true;
     }
 
-    memset(occupied, 0, CELLS);
-    for (int i = 0; i < n; i++) {
-      occupied[boxes[i]] = true;
-    }
+    reach(s, s->player[node], s->seen);
 
-    reach(s, occupied, s->player[node], seen);
-
-    for (int i = 0; i < n; i++) {
-      int box = boxes[i];
-      for (int d = 0; d < 4; d++) {
-        int target = box + STEP[d];
-        if (!seen[box - STEP[d]] || s->wall[target] || occupied[target] ||
-            s->dist[target] == NO_DIST) {
-          continue;
-        }
-
-        occupied[box] = false;
-        occupied[target] = true;
-
-        if (!freeze_deadlock(s, target)) {
-          memcpy(next, boxes, (size_t)n * sizeof(next[0]));
-          next[i] = (uint16_t)target;
-          sort_boxes(next, n);
-          uint16_t player = (uint16_t)reach(s, occupied, box, s->region);
-          int child = intern(s, next, player, &added);
-
-          if (child < 0) {
-            return true;
-          }
-
-          /* A position already seen has its estimate stored, so the
-             matching only runs for new ones. */
-          int est = added ? estimate(s, next, n) : s->estimate[child];
-          if (est >= 0) {
-            relax(s, node, child, added, box, d, est);
-          } else {
-            /* Dead: leave it out of the heap so it is never expanded. */
-            s->estimate[child] = -1;
-            s->heap_pos[child] = -1;
-          }
-        }
-
-        occupied[target] = false;
-        occupied[box] = true;
+    for (int i = 0; i < s->box_count && key[i] != BOX_GONE; i++) {
+      if (!expand_box(s, node, key, i)) {
+        return true;
       }
     }
   }
@@ -682,7 +904,7 @@ static bool search_steps(Solver *s, int steps) {
   return false;
 }
 
-/* Turns the chain of pushes ending at node into player moves. */
+/* Turns the chain of box moves ending at node into player moves. */
 static int expand_moves(Solver *s, const Game *game, int node, Direction *out,
                         int max) {
   Game *sim = &s->sim;
@@ -706,9 +928,13 @@ static int expand_moves(Solver *s, const Game *game, int node, Direction *out,
 
   for (int k = 0; k < pushes; k++) {
     int box = s->push_from[chain[k]];
-    Direction dir = (Direction)s->push_dir[chain[k]];
+    int move = s->push_dir[chain[k]];
+    Direction dir = (Direction)(move & DIR_MASK);
     int added =
-        game_append_push(sim, box % W, box / W, dir, out + len, max - len);
+        (move & MOVE_WAS_PULL) != 0
+            ? game_append_pull(sim, box % W, box / W, dir, out + len, max - len)
+            : game_append_push(sim, box % W, box / W, dir, out + len,
+                               max - len);
     if (added < 0) {
       len = -1;
       break;
@@ -736,8 +962,9 @@ SolverRun *solver_run_start(const Game *game, SolverMode mode, int node_limit,
 
   if (game_is_solved(game)) {
     s->trivial = true;
-  } else if (game->box_count <= MAX_BOXES && node_limit > 0 &&
-             solver_init(s, game, mode, node_limit) && search_begin(s, game)) {
+  } else if (game->box_count <= MAX_BOXES && game->goal_count <= MAX_BOXES &&
+             node_limit > 0 && solver_init(s, game, mode, node_limit) &&
+             search_begin(s, game)) {
     s->finished = false;
   }
 

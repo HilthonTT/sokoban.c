@@ -184,6 +184,52 @@ static void test_run_edge_cases(void) {
   solver_run_cancel(NULL);
 }
 
+/* The fewest box moves for a level using the new mechanics, after checking
+   that the solution really solves it, or -1 if the search finds none. */
+static int fewest_moves(const char *level) {
+  EXPECT(game_load(&game, level, NULL));
+  int len = solver_search(&game, SOLVER_FEWEST_PUSHES, moves, 8192,
+                          SOLVER_DEFAULT_NODES, NULL);
+  if (len < 0) {
+    return -1;
+  }
+
+  for (int i = 0; i < len; i++) {
+    EXPECT(game_move(&game, moves[i]) != MOVE_BLOCKED);
+  }
+
+  EXPECT(game_is_solved(&game));
+  int pushes = game.pushes;
+
+  EXPECT(game_load(&game, level, NULL));
+  expect_solves();
+
+  return pushes;
+}
+
+static void test_mechanics(void) {
+  /* One push slides the box down the ice. */
+  EXPECT_EQ(fewest_moves("########\n#@$===.#\n########\n"), 1);
+
+  /* The box in the corner needs its pull. */
+  EXPECT_EQ(fewest_moves("######\n#$@ .#\n#    #\n######\nPulls: 1\n"), 3);
+  EXPECT_EQ(fewest_moves("######\n#$@ .#\n#    #\n######\nPulls: 0\n"), -1);
+
+  /* The first box fills the water so the player can get behind the
+     second. */
+  EXPECT_EQ(fewest_moves("########\n#@$ ~$.#\n#      #\n########\n"), 3);
+
+  /* Each box crosses to the goal of its own color. */
+  EXPECT_EQ(fewest_moves("########\n#      #\n# R  b #\n#@     #\n"
+                         "# B  r #\n#      #\n########\n"),
+            10);
+
+  /* A box on the plate opens the door to the other box. */
+  EXPECT_EQ(fewest_moves("########\n#@ $^  #\n#|######\n#   $ .#\n"
+                         "########\n"),
+            3);
+}
+
 int main(void) {
   RUN_TEST(test_solves_builtin_levels);
   RUN_TEST(test_builtin_pars);
@@ -196,6 +242,7 @@ int main(void) {
   RUN_TEST(test_job_cancel);
   RUN_TEST(test_run_in_slices);
   RUN_TEST(test_run_edge_cases);
+  RUN_TEST(test_mechanics);
 
   return TEST_REPORT();
 }
