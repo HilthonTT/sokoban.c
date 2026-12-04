@@ -56,6 +56,7 @@ typedef struct {
   int key;
 } KeyName;
 
+/* clang-format off */
 static const KeyName KEYS[] = {
     {"up", KEY_UP},       {"down", KEY_DOWN},
     {"left", KEY_LEFT},   {"right", KEY_RIGHT},
@@ -64,6 +65,7 @@ static const KeyName KEYS[] = {
     {"slash", KEY_SLASH}, {"pagedown", KEY_PAGE_DOWN},
     {"shift", KEY_LEFT_SHIFT},
 };
+/* clang-format on */
 
 static int key_code(const char *name) {
   for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {

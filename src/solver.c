@@ -632,7 +632,8 @@ static void solver_free(Solver *s) {
 }
 
 static bool water_filled(const Solver *s, const uint16_t *key, int bit) {
-  return (key[s->box_count + bit / 16] >> (bit % 16) & 1u) != 0;
+  unsigned word = key[s->box_count + bit / 16];
+  return (word >> (unsigned)(bit % 16) & 1u) != 0;
 }
 
 /* Sets the scratch state (boxes, water, doors and boxes left per color)
