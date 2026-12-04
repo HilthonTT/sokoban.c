@@ -7,7 +7,8 @@ A box-pushing puzzle game written in C11.
 
 ![sokobani gameplay](docs/screenshot.png)
 
-- 30 built-in levels that ramp up from a single crate to seven, every one checked against the solver in the test suite.
+- 30 classic levels that ramp up from a single crate to seven, and 15 Gadgets levels built around new mechanics, every one checked against the solver in the test suite.
+- Mechanics beyond plain box pushing: ice that boxes slide across, water that a box sinks into and fills, pressure plates that open doors, colored boxes that only count on goals of their own color, a limited number of pulls, and coins to pick up along the way.
 - A main menu, a level select that shows which levels you have solved and how many stars each earned, and a pause menu.
 - Saved progress: your best moves and pushes for every level you solve, kept between runs.
 - Custom levels: load XSB packs from a `levels` folder, the clipboard, a dropped file or the command line.
@@ -67,13 +68,31 @@ make run                          # open the main menu
 ./build/debug/sokobani pack.xsb   # import levels from an XSB file and play them
 ```
 
-Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse, the arrow keys and Enter, or a gamepad.
+Push every crate onto a goal marker. A crate turns green when it sits on a goal, and red when it is stuck where it can never reach one: in a corner, against a wall with no goal along it, or frozen against other boxes.
+
+The **Gadgets** levels, the second tab of the level select, add new rules one at a time, and the first level of each says what it brings in:
+
+| Tile | Rule |
+| ---- | ---- |
+| Ice | A box pushed onto ice slides on until a wall, a box or the end of the ice stops it. The player walks on ice without slipping. |
+| Water | The player cannot wade. A box pushed in sinks and fills the water, leaving floor to walk and push across. |
+| Plates and doors | Doors are open while every plate holds a box, and shut as soon as one is empty. Nothing can enter a shut door, but a box or the player already in the doorway can still leave. |
+| Colored boxes | Red, blue and grey boxes only count on a goal of their own color; plain crates on plain goals. A small crate of the right color marks each colored goal. |
+| Pulls | A level can grant a few pulls. Hold Shift (LT on a gamepad) and step away from a box to drag it along; the **PULLS** card shows how many are left. |
+| Coins | Optional. The **COINS** card counts them, and the most you have picked up in one solution of a level is saved. |
+
+| A Gadgets level                         | The solver clearing it               |
+| --------------------------------------- | ------------------------------------ |
+| ![A Gadgets level](docs/gadgets.png)    | ![Solver on Gadgets](docs/gadgets.gif) |
+
+Levels with water or plates may hold more boxes than goals; the spares fill water or hold plates down. A spare box that gets stuck does not count as stuck as long as enough boxes of its color are left free. While you still have pulls, no box is marked stuck, since a pull can free almost any box. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse, the arrow keys and Enter, or a gamepad.
 
 These are the default keys. The keys for moving, undo, redo, restart, changing level, hint, solve, instant moves, sound, zoom and reset view can be changed under **Settings > Keys**; the Ctrl shortcuts, mouse, F11, `?`/F1 and Esc stay fixed.
 
 | Input                                | Action                                      |
 | ------------------------------------ | ------------------------------------------- |
 | arrows / `WASD` / `HJKL`             | move                                        |
+| Shift + move                         | pull the box behind you, in levels with pulls |
 | left click                           | walk to a cell, select a box, push it there |
 | `U` / `Z` / Backspace / `Ctrl+Z`     | undo                                        |
 | `Y` / `Ctrl+Shift+Z` / `Ctrl+R` / `Ctrl+Y` | redo                                  |
@@ -98,6 +117,7 @@ These are the default keys. The keys for moving, undo, redo, restart, changing l
 | Gamepad                     | Action                               |
 | --------------------------- | ------------------------------------ |
 | D-pad / left stick          | move, or choose in menus             |
+| LT + move                   | pull                                 |
 | A                           | confirm in menus and dialogs         |
 | B                           | undo, or back in menus               |
 | X / Y                       | redo / hint                          |
@@ -118,7 +138,7 @@ The solver searches box pushes best-first with simple deadlock pruning. It handl
 
 ### Progress and stars
 
-Solving a level records your best move count and best push count, each kept separately. Stars rate your best push count against the level's par, the fewest pushes known for it: the solver works out a par the first time you solve a level, and if you beat it, your result becomes the new par.
+Solving a level records your best move count and best push count, each kept separately, and the most coins you picked up. Pulls count as pushes. Stars rate your best push count against the level's par, the fewest pushes known for it: the solver works out a par the first time you solve a level, and if you beat it, your result becomes the new par.
 
 | Stars | Pushes                                              |
 | ----- | --------------------------------------------------- |
@@ -135,7 +155,19 @@ Open **Custom levels** from the main menu to see the level files the game found.
 - `levels/` in the current directory. The repository ships `levels/examples.xsb`, which also documents the format.
 - your user levels folder: `~/.local/share/sokobani/levels` on Linux (or `$XDG_DATA_HOME/sokobani/levels`), `~/Library/Application Support/sokobani/levels` on macOS, and `%APPDATA%\sokobani\levels` on Windows. **Open folder** creates and opens it.
 
-Pick a file to load it as a pack; its levels get their own tab in the level select. **Open folder** opens the folder in your file manager in the background; if no file manager can be started, the folder's path is copied to the clipboard instead. A file can hold any number of levels in XSB notation, each up to 64 by 64 cells, and a `Title:` line before or after a board names the level. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels last for the session only, but your progress on them is saved, so it comes back when you load the same levels again.
+Pick a file to load it as a pack; its levels get their own tab in the level select. **Open folder** opens the folder in your file manager in the background; if no file manager can be started, the folder's path is copied to the clipboard instead. A file can hold any number of levels in XSB notation, each up to 64 by 64 cells, and a `Title:` line before or after a board names the level. Besides the usual `#`, ` `, `.`, `$`, `*`, `@` and `+`, boards can use the Gadgets tiles:
+
+| Character | Meaning |
+| --------- | ------- |
+| `R` `B` `G` | red, blue and grey box |
+| `r` `b` `g` | goal for a red, blue or grey box |
+| `=` | ice |
+| `~` | water |
+| `^` | pressure plate |
+| `\|` | door |
+| `o` | coin |
+
+A `Pulls: N` line next to a board grants N pulls (up to 99). One character cannot show both a box or the player and a special floor under it, so a board can be followed by a `Floor:` line and a second grid of the same shape that gives the floor in those cells; `Ctrl+C` writes one when it is needed. `levels/examples.xsb` has examples of both. You can also paste levels with `Ctrl+V`, drop files onto the window, or pass a file on the command line. Loaded levels last for the session only, but your progress on them is saved, so it comes back when you load the same levels again.
 
 ## Credits
 

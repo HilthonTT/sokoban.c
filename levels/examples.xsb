@@ -2,6 +2,17 @@
 ; Each level is a board in XSB notation followed by a Title line:
 ;   #  wall        @  player          $  box
 ;   .  goal        +  player on goal  *  box on goal
+; Boards can also use these, which plain XSB does not have:
+;   R B G  red, blue and grey boxes   r b g  goals for them
+;   =  ice: a pushed box slides on until something stops it
+;   ~  water: a box pushed in sinks and fills it; the player cannot wade
+;   ^  plate         |  door, open while every plate holds a box
+;   o  coin, to pick up on the way
+; A "Pulls: N" line grants N pulls (hold Shift and step away from a box).
+; Where a box or the player stands on ice, a plate, a door, a colored goal
+; or a coin, follow the board with a "Floor:" line and a second grid of the
+; same shape giving the floor there (Ctrl+C writes one for you).
+; With water or plates on the board a level may hold more boxes than goals.
 ; Put your own .xsb, .sok or .txt files in this folder and open them from
 ; Custom levels in the main menu.
 
@@ -36,3 +47,20 @@ Title: Three in a Row
 #  #  @##
 #######
 Title: Narrow Hall
+
+########
+#      #
+# R  ~ #
+#@ $ ~r#
+#   =  #
+#  o   #
+########
+Title: Wade Across
+
+########
+#  ^   #
+# $$ | #
+#@   |.#
+########
+Title: Doorman
+Pulls: 1

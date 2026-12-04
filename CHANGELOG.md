@@ -7,12 +7,26 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
 
 ### Added
 
+- A second built-in pack, Gadgets: 15 levels built around new mechanics.
+  Ice makes a pushed box slide until something stops it. Water sinks a box
+  and becomes floor. Pressure plates open doors while every plate holds a
+  box. Red, blue and grey boxes only count on goals of their own color. A
+  level can grant a few pulls (Shift or LT while moving). Coins can be
+  picked up along the way, and the most picked up in one solution is saved.
+  The solver, hints, deadlock warnings and par all understand every
+  mechanic.
+- Level files can use the new tiles (`R B G`, `r b g`, `=`, `~`, `^`, `|`,
+  `o`), a `Pulls: N` line and a `Floor:` grid for the floor under boxes and
+  the player. `levels/examples.xsb` documents them.
 - A browser version, on the project website. Progress, settings and level
   files you open are kept in the browser.
 - Fuzz tests for the level, progress and settings parsers (`make fuzz`),
   run in CI.
 
 ### Changed
+
+- The progress file gains a coins column. Older progress files still load,
+  but an older version of the game will not read a file this one saves.
 
 - Par is now the fewest pushes that solve a level, so three stars means a
   perfect solution. Built-in levels have their par stored, and saved stars

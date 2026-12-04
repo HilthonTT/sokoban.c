@@ -142,6 +142,34 @@ def main(out_dir, docs):
     s.add("end")
     s.write(f"{out_dir}/solver.txt")
 
+    # The Gadgets pack: its last level, Workshop, part way through (a box
+    # on the plate holds the door open) and then solved by the solver.
+    def open_workshop(script):
+        script.key("down")
+        script.key("enter", 10)
+        script.key("tab", 5)  # the Gadgets tab
+        for name in ["down", "down", "right", "right", "enter"]:
+            script.key(name)
+        script.wait(30)
+
+    s = Script(1024, 768)
+    open_workshop(s)
+    s.wait(150)  # let the level's title message fade
+    for move in "rrdrdllruulldd" "urr":
+        s.key(MOVE_KEYS[move], 6)
+    s.wait(30)
+    s.add(f"shot {docs}/gadgets.png")
+    s.wait(1)
+    s.write(f"{out_dir}/gadgets_shot.txt")
+
+    s = Script(sw, sh)
+    open_workshop(s)
+    s.add(f"gif {docs}/gadgets.gif")
+    s.wait(20)
+    s.key("tab", 300)
+    s.add("end")
+    s.write(f"{out_dir}/gadgets.txt")
+
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])

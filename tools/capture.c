@@ -62,6 +62,7 @@ static const KeyName KEYS[] = {
     {"enter", KEY_ENTER}, {"escape", KEY_ESCAPE},
     {"tab", KEY_TAB},     {"space", KEY_SPACE},
     {"slash", KEY_SLASH}, {"pagedown", KEY_PAGE_DOWN},
+    {"shift", KEY_LEFT_SHIFT},
 };
 
 static int key_code(const char *name) {

@@ -230,7 +230,7 @@ media:
 	$(MAKE) CAPTURE=1 BUILD=release
 	@mkdir -p $(MEDIA_DIR)
 	python3 tools/media/make_scripts.py $(MEDIA_DIR) docs
-	@for s in screenshots auto_move solver; do \
+	@for s in screenshots auto_move solver gadgets_shot gadgets; do \
 	  ./build/release-capture/$(TARGET) --capture $(MEDIA_DIR)/$$s.txt || exit 1; \
 	done
 

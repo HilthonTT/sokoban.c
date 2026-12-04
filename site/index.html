@@ -6,7 +6,7 @@
     <title>Sokobani: a box-pushing puzzle game in C</title>
     <meta
       name="description"
-      content="A box-pushing puzzle game written in C11 with raylib: 30 levels, a built-in solver, mouse control, undo and custom XSB level packs."
+      content="A box-pushing puzzle game written in C11 with raylib: 45 levels with ice, water, doors, colored boxes and pulls, a built-in solver, mouse control, undo and custom XSB level packs."
     />
     <!-- Link previews (Discord, Slack, X, ...). Image URLs must be absolute. -->
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Sokobani" />
     <meta
       property="og:description"
-      content="A box-pushing puzzle game written in C11 with raylib: 30 levels, a built-in solver, mouse control and custom level packs."
+      content="A box-pushing puzzle game written in C11 with raylib: 45 levels with ice, water, doors, colored boxes and pulls, a built-in solver, mouse control and custom level packs."
     />
     <meta property="og:url" content="https://hilthontt.github.io/sokobani.c/" />
     <meta
@@ -742,10 +742,12 @@
           <div class="panel feature">
             <span class="spr crate"></span>
             <div>
-              <h3>30 LEVELS</h3>
+              <h3>45 LEVELS</h3>
               <p>
-                From a single crate up to seven. Every built-in level is checked
-                against the solver in the test suite.
+                30 classic levels, from a single crate up to seven, and 15
+                Gadgets levels with ice, water, pressure plates and doors,
+                colored boxes, pulls and coins. Every one is checked against
+                the solver in the test suite.
               </p>
             </div>
           </div>
@@ -892,6 +894,8 @@ make BUILD=release
             <dd>Solve and play the solution</dd>
             <dt><span class="key">N</span><span class="key">P</span></dt>
             <dd>Next / previous level</dd>
+            <dt><span class="key">SHIFT</span></dt>
+            <dd>Hold while moving to pull a box, in levels with pulls</dd>
             <dt><span class="key">CTRL+V</span></dt>
             <dd>Paste XSB levels</dd>
             <dt><span class="key">?</span><span class="key">F1</span></dt>
