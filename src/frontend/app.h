@@ -119,6 +119,10 @@ typedef struct {
   int hint_y;
   Direction hint_dir;
   bool hint_pull;
+  /* The touch controls' Pull button is on: moves pull while pulls last. */
+  bool pull_on;
+  /* How long each touch D-pad arrow has been held, for repeats. */
+  float pad_held[4];
   /* Boxes that can no longer reach a goal. */
   GameMask dead;
   int dead_count;

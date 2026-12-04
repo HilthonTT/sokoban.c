@@ -461,7 +461,7 @@ static const char *const GADGET_TIPS[] = {
     NULL,
     "Colors: each box only counts on a goal of its own color",
     NULL,
-    "Pulls: hold Shift (or LT) and step away from a box to pull it",
+    "Pulls: hold Shift (or LT, or turn on Pull) and step away from a box",
     NULL,
     NULL,
 };

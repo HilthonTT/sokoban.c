@@ -1469,11 +1469,15 @@ void help_overlay(App *app) {
     move_row.keys[1] = NULL;
   }
 
+  /* On a touch screen, the rows for the mouse and Shift show the taps and
+     the Pull button that stand in for them. */
+  bool touch = input_touch_seen();
   const HelpRow MOVE[] = {
       move_row,
-      {{"Click", NULL}, "Walk to a cell"},
-      {{"Click box", NULL}, "Pick where to push it"},
-      {{"Shift", "Move"}, "Pull, in levels with pulls"},
+      {{touch ? "Tap" : "Click", NULL}, "Walk to a cell"},
+      {{touch ? "Tap box" : "Click box", NULL}, "Pick where to push it"},
+      touch ? (HelpRow){{"Pull", "Move"}, "Pull, in levels with pulls"}
+            : (HelpRow){{"Shift", "Move"}, "Pull, in levels with pulls"},
   };
   HelpRow next = {
       {bound_key(app, ACTION_NEXT, 0), bound_key(app, ACTION_PREV, 0)},

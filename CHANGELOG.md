@@ -20,6 +20,9 @@ the [releases page](https://github.com/HilthonTT/sokobani.c/releases).
   the player. `levels/examples.xsb` documents them.
 - A browser version, on the project website. Progress, settings and level
   files you open are kept in the browser.
+- Touch controls: once the screen is touched, play shows a D-pad and, in
+  levels with pulls, a Pull button that turns steps into pulls. The board
+  makes room for them beside or below it.
 - Fuzz tests for the level, progress and settings parsers (`make fuzz`),
   run in CI.
 

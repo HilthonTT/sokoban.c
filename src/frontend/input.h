@@ -42,6 +42,10 @@ bool input_gamepad_pause(void);
    move into a pull. */
 bool input_pull_held(void);
 
+/* True once the screen has been touched, which shows the touch controls
+   in play. */
+bool input_touch_seen(void);
+
 /* True on the frame a gamepad is first seen. */
 bool input_gamepad_connected(void);
 

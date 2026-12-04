@@ -8,7 +8,8 @@
 ;   ~  water: a box pushed in sinks and fills it; the player cannot wade
 ;   ^  plate         |  door, open while every plate holds a box
 ;   o  coin, to pick up on the way
-; A "Pulls: N" line grants N pulls (hold Shift and step away from a box).
+; A "Pulls: N" line grants N pulls (hold Shift, or turn on Pull on a touch
+; screen, and step away from a box).
 ; Where a box or the player stands on ice, a plate, a door, a colored goal
 ; or a coin, follow the board with a "Floor:" line and a second grid of the
 ; same shape giving the floor there (Ctrl+C writes one for you).

@@ -5,6 +5,7 @@
 #include "progress.h"
 #include "solver.h"
 #include "ui.h"
+#include "web.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -31,6 +32,13 @@ static const float ZOOM_MIN = 0.25f;
 static const float ZOOM_MAX = 4.0f;
 static const float CARD_H = 64.0f;
 static const float TOOL_H = 48.0f;
+/* The toolbar's distance from the bottom of the window. */
+static const float TOOL_BOTTOM = 22.0f;
+/* The touch controls: a D-pad of three by three keys and a Pull button. */
+static const float PAD_GAP = 6.0f;
+static const float PAD_ABOVE_TOOLBAR = 16.0f;
+static const float PAD_REPEAT_DELAY = 0.28f;
+static const float PAD_REPEAT_RATE = 0.11f;
 
 static const Color COLOR_TARGET = {246, 170, 60, 255};
 static const Color COLOR_HINT = {96, 180, 255, 255};
@@ -224,15 +232,85 @@ static void clear_particles(App *app) {
 
 /* ---- Board -------------------------------------------------------------- */
 
+/* A D-pad key's size on the scaled canvas. In the browser it is about 46
+   CSS pixels, a finger's width, however far the canvas is shrunk to fit:
+   a phone shrinks it to about half, while a tablet shows it at full size
+   and would lose much of its board to larger keys. */
+static float pad_key(void) {
+  float px = 64.0f;
+#if WEB_BUILD
+  int view = web_view_width();
+  if (view > 0) {
+    px = 46.0f * (float)GetScreenWidth() / (float)view;
+  }
+#endif
+  return roundf(fminf(fmaxf(px / ui_scale(), 56.0f), 88.0f));
+}
+
+static float pad_size(void) {
+  return 3.0f * pad_key() + 2.0f * PAD_GAP;
+}
+
+typedef enum { PAD_NONE, PAD_BESIDE, PAD_BELOW } PadPlace;
+
+/* The room the board has, in window pixels, leaving space for the HUD and
+   toolbar and for the touch controls, beside the board or below it. */
+static void board_room(PadPlace place, float *w, float *h) {
+  float hud = ui_scale();
+  float sides = 0.0f;
+  float bottom = (float)HUD_BOTTOM;
+
+  if (place == PAD_BESIDE) {
+    sides = pad_size() + (float)BOARD_MARGIN;
+  } else if (place == PAD_BELOW) {
+    bottom = TOOL_H + TOOL_BOTTOM + PAD_ABOVE_TOOLBAR + pad_size() + 8.0f;
+  }
+
+  *w =
+      (float)GetScreenWidth() - 2.0f * (float)BOARD_MARGIN - 2.0f * sides * hud;
+  *h = (float)GetScreenHeight() - (float)HUD_TOP * hud - bottom * hud -
+       2.0f * (float)BOARD_MARGIN;
+}
+
+static float board_fit(const Game *game, PadPlace place) {
+  float w = 0.0f;
+  float h = 0.0f;
+  board_room(place, &w, &h);
+  return fminf(w / (float)game->width, h / (float)game->height);
+}
+
+/* Where the touch controls go once the screen has been touched: beside the
+   board or below it, whichever leaves the board larger. */
+static PadPlace pad_place(const App *app) {
+  if (!input_touch_seen()) {
+    return PAD_NONE;
+  }
+
+  return board_fit(&app->game, PAD_BESIDE) >= board_fit(&app->game, PAD_BELOW)
+             ? PAD_BESIDE
+             : PAD_BELOW;
+}
+
+/* On the scaled canvas: the D-pad sits at the right above the toolbar,
+   the Pull button at the left, level with the D-pad's middle row. */
+static Rectangle pad_rect(void) {
+  float size = pad_size();
+  return (Rectangle){ui_screen_width() - (float)BOARD_MARGIN - size,
+                     ui_screen_height() - TOOL_H - TOOL_BOTTOM -
+                         PAD_ABOVE_TOOLBAR - size,
+                     size, size};
+}
+
 /* In window pixels: the board is not drawn on the zoomed canvas, but leaves
    room for the HUD and toolbar, which are. */
 static Board layout_board(const App *app) {
   const Game *game = &app->game;
   float hud = ui_scale();
   float hud_top = (float)HUD_TOP * hud;
-  float avail_w = (float)GetScreenWidth() - 2.0f * (float)BOARD_MARGIN;
-  float avail_h = (float)GetScreenHeight() - hud_top - (float)HUD_BOTTOM * hud -
-                  2.0f * (float)BOARD_MARGIN;
+  PadPlace place = pad_place(app);
+  float avail_w = 0.0f;
+  float avail_h = 0.0f;
+  board_room(place, &avail_w, &avail_h);
   float fit =
       fminf(avail_w / (float)game->width, avail_h / (float)game->height);
   /* The largest tile grows with the HUD, so a fullscreen board is not left
@@ -784,6 +862,7 @@ void play_load_level(App *app, int level) {
   app->new_best = false;
   app->zoom = 1.0f;
   app->pan = (Vector2){0.0f, 0.0f};
+  app->pull_on = false;
   app->focus = -1;
   memset(&app->anim, 0, sizeof(app->anim));
   clear_particles(app);
@@ -1076,10 +1155,15 @@ static void request_hint(App *app) {
 
   if (app->hint_shown) {
     ui_play(SFX_FOCUS);
-    app_message(app, app->hint_pull ? "Pull the highlighted box the way the "
-                                      "arrow points (hold Shift)"
-                                    : "Push the highlighted box the way the "
-                                      "arrow points");
+    if (!app->hint_pull) {
+      app_message(app, "Push the highlighted box the way the arrow points");
+    } else if (input_touch_seen()) {
+      app_message(app, "Pull the highlighted box the way the arrow points "
+                       "(turn on Pull)");
+    } else {
+      app_message(app, "Pull the highlighted box the way the arrow points "
+                       "(hold Shift)");
+    }
     return;
   }
 
@@ -1405,6 +1489,23 @@ static bool update_commands(App *app) {
   return app->level != level || app->screen != SCREEN_PLAY;
 }
 
+/* Takes one step, a pull while Shift or the left trigger is held or the
+   Pull button is on, as long as pulls are left. */
+static void step_player(App *app, Direction dir) {
+  if ((input_pull_held() || app->pull_on) && app->game.pulls_left > 0) {
+    dir = (Direction)(dir | DIR_PULL);
+  }
+
+  play_stop(app);
+  if (!try_move(app, dir, MOVE_DURATION)) {
+    bump(app, dir);
+  }
+
+  if (app->game.pulls_left <= 0) {
+    app->pull_on = false;
+  }
+}
+
 static void update(App *app, float dt) {
   if (app->anim.active) {
     app->anim.t += dt;
@@ -1439,15 +1540,7 @@ static void update(App *app, float dt) {
 
   Direction dir;
   if (read_direction(app, &dir)) {
-    if (input_pull_held() && app->game.pulls_left > 0) {
-      dir = (Direction)(dir | DIR_PULL);
-    }
-
-    play_stop(app);
-    if (!try_move(app, dir, MOVE_DURATION)) {
-      bump(app, dir);
-    }
-
+    step_player(app, dir);
     return;
   }
 
@@ -1698,7 +1791,7 @@ static void draw_toolbar(App *app) {
   float total = tools_width(tools, widths, show_keys, gap);
 
   float x = roundf((ui_screen_width() - total) / 2.0f);
-  float y = ui_screen_height() - TOOL_H - 22.0f;
+  float y = ui_screen_height() - TOOL_H - TOOL_BOTTOM;
 
   for (int i = 0; i < TOOL_COUNT; i++) {
     UiButton shown = tools[i];
@@ -1733,6 +1826,91 @@ static void draw_toolbar(App *app) {
   }
 }
 
+/* An arrow on a D-pad key, pointing in dir, sunk with the key while it is
+   held down. */
+static void draw_pad_arrow(Rectangle r, Direction dir, bool down) {
+  static const float DIR_X[4] = {0.0f, 0.0f, -1.0f, 1.0f};
+  static const float DIR_Y[4] = {-1.0f, 1.0f, 0.0f, 0.0f};
+  const float depth = 4.0f;
+  float sink = down ? depth : 0.0f;
+  Vector2 c = {r.x + r.width / 2.0f, r.y + sink + (r.height - depth) / 2.0f};
+  float len = r.width * 0.2f;
+  float dx = DIR_X[dir];
+  float dy = DIR_Y[dir];
+  Vector2 tip = {c.x + dx * len, c.y + dy * len};
+  Vector2 a = {c.x - dx * len * 0.6f - dy * len,
+               c.y - dy * len * 0.6f + dx * len};
+  Vector2 b = {c.x - dx * len * 0.6f + dy * len,
+               c.y - dy * len * 0.6f - dx * len};
+  draw_triangle(tip, a, b, UI_INK);
+}
+
+/* True if a held D-pad key should step again: after a pause, then at a
+   steady rate, like a held key. */
+static bool pad_repeats(float before, float now) {
+  float t0 = before - PAD_REPEAT_DELAY;
+  float t1 = now - PAD_REPEAT_DELAY;
+  return t1 >= 0.0f && (t0 < 0.0f || floorf(t1 / PAD_REPEAT_RATE) >
+                                         floorf(t0 / PAD_REPEAT_RATE));
+}
+
+/* The D-pad and, in levels with pulls, the Pull button, for touch
+   screens. */
+static void draw_touch_controls(App *app, bool input, float dt) {
+  if (pad_place(app) == PAD_NONE) {
+    return;
+  }
+
+  /* Solved, and waiting for the last move's animation, as in update. */
+  bool active = input && !app->complete && !game_is_solved(&app->game);
+  Rectangle pad = pad_rect();
+  static const float COL[4] = {1.0f, 1.0f, 0.0f, 2.0f};
+  static const float ROW[4] = {0.0f, 2.0f, 1.0f, 1.0f};
+  float k = pad_key();
+  bool mouse_down = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+  Vector2 mouse = GetMousePosition();
+
+  for (int d = 0; d < 4; d++) {
+    Rectangle r = {pad.x + COL[d] * (k + PAD_GAP),
+                   pad.y + ROW[d] * (k + PAD_GAP), k, k};
+    UiButton key = {.color = UI_GREY};
+    bool pressed = ui_button(r, &key);
+    bool held = input && mouse_down && CheckCollisionPointRec(mouse, r);
+    float before = app->pad_held[d];
+    app->pad_held[d] = held ? before + dt : 0.0f;
+    draw_pad_arrow(r, (Direction)d, held);
+
+    if (active &&
+        (pressed || (held && pad_repeats(before, app->pad_held[d])))) {
+      step_player(app, (Direction)d);
+    }
+  }
+
+  if (app->game.pulls_max <= 0) {
+    return;
+  }
+
+  Rectangle r = {(float)BOARD_MARGIN, pad.y + k + PAD_GAP, roundf(k * 1.7f), k};
+  UiButton pull = {.label = "Pull",
+                   .color = app->pull_on ? UI_YELLOW : UI_GREY,
+                   .selected = app->pull_on,
+                   .text_size = 20.0f};
+
+  if (ui_button(r, &pull) && active) {
+    if (app->pull_on) {
+      app->pull_on = false;
+      ui_play(SFX_TOGGLE);
+    } else if (app->game.pulls_left > 0) {
+      app->pull_on = true;
+      ui_play(SFX_TOGGLE);
+      app_message(app, "Pull on: step away from a box to pull it");
+    } else {
+      ui_play(SFX_ERROR);
+      app_message(app, "No pulls left");
+    }
+  }
+}
+
 static void draw_message(const App *app) {
   if (app->message_time <= 0.0f) {
     return;
@@ -1741,9 +1919,13 @@ static void draw_message(const App *app) {
   float alpha = fminf(1.0f, app->message_time / 0.4f);
   float cx = ui_screen_width() / 2.0f;
   float w = ui_text_width(app->message, TEXT_BODY, FONT_BODY) + 44.0f;
-  Rectangle r = {roundf(cx - w / 2.0f),
-                 ui_screen_height() - (float)HUD_BOTTOM - 52.0f, w,
-                 TEXT_BODY + 20.0f};
+  float y = ui_screen_height() - (float)HUD_BOTTOM - 52.0f;
+  if (pad_place(app) == PAD_BELOW) {
+    /* Above the touch controls rather than over them. */
+    y = pad_rect().y - TEXT_BODY - 32.0f;
+  }
+
+  Rectangle r = {roundf(cx - w / 2.0f), y, w, TEXT_BODY + 20.0f};
   ui_fill_rounded(offset_rect(r, 0.0f, 3.0f), r.height / 2.0f,
                   ColorAlpha(UI_SHADOW, alpha));
   ui_fill_rounded(r, r.height / 2.0f, ColorAlpha(UI_INK, 0.95f * alpha));
@@ -1990,6 +2172,7 @@ void play_frame(App *app, float dt, bool interactive) {
   ui_set_input(hud_input);
   draw_hud(app);
   draw_toolbar(app);
+  draw_touch_controls(app, hud_input, dt);
   draw_message(app);
   ui_set_input(interactive);
   ui_end_scaled();

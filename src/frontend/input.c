@@ -34,6 +34,7 @@ static bool pad_fire[ACTION_COUNT];
 static bool pad_pause;
 static bool pad_seen;
 static bool pad_connected;
+static bool touch_seen;
 /* How long each direction or repeating button has been held. */
 static float held[ACTION_COUNT];
 static bool nav_down[NAV_COUNT];
@@ -283,6 +284,9 @@ void input_update(float dt, bool menu, bool start_backs) {
   pad_pause = false;
   pad_connected = pad >= 0 && !pad_seen;
   pad_seen = pad >= 0;
+  if (GetTouchPointCount() > 0) {
+    touch_seen = true;
+  }
 
   if (menu || pad < 0) {
     drive_menus(pad, dt, start_backs);
@@ -342,6 +346,10 @@ bool input_action(const Settings *settings, Action action) {
 
 bool input_gamepad_pause(void) {
   return pad_pause;
+}
+
+bool input_touch_seen(void) {
+  return touch_seen;
 }
 
 bool input_gamepad_connected(void) {

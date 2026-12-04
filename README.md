@@ -78,7 +78,7 @@ The **Gadgets** levels, the second tab of the level select, add new rules one at
 | Water | The player cannot wade. A box pushed in sinks and fills the water, leaving floor to walk and push across. |
 | Plates and doors | Doors are open while every plate holds a box, and shut as soon as one is empty. Nothing can enter a shut door, but a box or the player already in the doorway can still leave. |
 | Colored boxes | Red, blue and grey boxes only count on a goal of their own color; plain crates on plain goals. A small crate of the right color marks each colored goal. |
-| Pulls | A level can grant a few pulls. Hold Shift (LT on a gamepad) and step away from a box to drag it along; the **PULLS** card shows how many are left. |
+| Pulls | A level can grant a few pulls. Hold Shift (LT on a gamepad) and step away from a box to drag it along; on a touch screen, turn on the **Pull** button instead. The **PULLS** card shows how many are left. |
 | Coins | Optional. The **COINS** card counts them, and the most you have picked up in one solution of a level is saved. |
 
 | A Gadgets level                         | The solver clearing it               |
@@ -86,6 +86,8 @@ The **Gadgets** levels, the second tab of the level select, add new rules one at
 | ![A Gadgets level](docs/gadgets.png)    | ![Solver on Gadgets](docs/gadgets.gif) |
 
 Levels with water or plates may hold more boxes than goals; the spares fill water or hold plates down. A spare box that gets stuck does not count as stuck as long as enough boxes of its color are left free. While you still have pulls, no box is marked stuck, since a pull can free almost any box. The window is resizable (minimum 800x600); the board scales to fit, and in a larger window or fullscreen the menus and the HUD scale up with it. Everything in the menus works with the mouse, the arrow keys and Enter, or a gamepad.
+
+On a touch screen, such as a phone in the browser version, taps work like clicks: tap a cell to walk there, or a box to pick where to push it. Once you touch the screen, a D-pad appears for single steps (hold an arrow to keep walking), along with a **Pull** button in levels with pulls. While **Pull** is on, each step away from a box pulls it, until you turn it off or run out of pulls.
 
 These are the default keys. The keys for moving, undo, redo, restart, changing level, hint, solve, instant moves, sound, zoom and reset view can be changed under **Settings > Keys**; the Ctrl shortcuts, mouse, F11, `?`/F1 and Esc stay fixed.
 
