@@ -208,10 +208,10 @@ static void test_history_overflow(void) {
 }
 
 static void test_builtin_levels_solvable(void) {
-  int count = levels_count();
+  int count = levels_pack_size(0);
   EXPECT_EQ(count, (int)(sizeof(SOLUTIONS) / sizeof(SOLUTIONS[0])));
   EXPECT(levels_get(-1) == NULL);
-  EXPECT(levels_get(count) == NULL);
+  EXPECT(levels_get(levels_count()) == NULL);
 
   for (int i = 0; i < count && SOLUTIONS[i] != NULL; i++) {
     const char *err = NULL;
@@ -360,7 +360,7 @@ static void test_deadlocks(void) {
 static void test_no_false_deadlocks(void) {
   GameMask dead;
 
-  for (int i = 0; i < levels_count() && SOLUTIONS[i] != NULL; i++) {
+  for (int i = 0; i < levels_pack_size(0) && SOLUTIONS[i] != NULL; i++) {
     EXPECT(game_load(&game, levels_get(i), NULL));
     EXPECT_EQ(game_deadlocks(&game, dead), 0);
 

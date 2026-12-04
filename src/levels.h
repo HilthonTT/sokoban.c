@@ -1,10 +1,17 @@
 #ifndef SOKOBANI_LEVELS_H
 #define SOKOBANI_LEVELS_H
 
-enum { LEVELS_MAX = 1024, LEVELS_PACK_MAX = 32, LEVELS_NAME_MAX = 48 };
+enum {
+  LEVELS_MAX = 1024,
+  LEVELS_PACK_MAX = 32,
+  LEVELS_NAME_MAX = 48,
+  /* Classic and Gadgets. */
+  LEVELS_BUILTIN_PACKS = 2,
+};
 
-/* Levels are grouped into packs of consecutive levels. Pack 0 holds the
-   built-in levels; every import adds to a pack named after its source. */
+/* Levels are grouped into packs of consecutive levels. Packs 0 and 1 hold
+   the built-in levels, the classic ones and those using ice, water, plates,
+   colors and pulls; every import adds to a pack named after its source. */
 
 int levels_count(void);
 
@@ -18,6 +25,9 @@ int levels_par(int index);
 
 /* The level's title from its XSB file, or NULL if it has none. */
 const char *levels_title(int index);
+
+/* A line explaining what a built-in level introduces, or NULL. */
+const char *levels_tip(int index);
 
 int levels_pack(int index);
 

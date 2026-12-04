@@ -176,7 +176,7 @@ static void test_run_edge_cases(void) {
   EXPECT_EQ(solver_run_finish(run, moves, 8192), -1);
 
   /* Stopped part way and freed. */
-  EXPECT(game_load(&game, levels_get(levels_builtin_count() - 1), NULL));
+  EXPECT(game_load(&game, levels_get(levels_pack_size(0) - 1), NULL));
   run =
       solver_run_start(&game, SOLVER_FEWEST_PUSHES, SOLVER_DEFAULT_NODES, NULL);
   EXPECT(run != NULL && !solver_run_step(run, 1));
@@ -205,6 +205,25 @@ static int fewest_moves(const char *level) {
   expect_solves();
 
   return pushes;
+}
+
+/* No position along the solution of a Gadgets level may be reported as a
+   deadlock. */
+static void test_gadgets_no_false_deadlocks(void) {
+  static GameMask dead;
+  for (int i = levels_pack_first(1); i < levels_builtin_count(); i++) {
+    EXPECT(game_load(&game, levels_get(i), NULL));
+    int len = solver_search(&game, SOLVER_FEWEST_PUSHES, moves, 8192,
+                            SOLVER_DEFAULT_NODES, NULL);
+    EXPECT(len > 0);
+
+    for (int k = 0; k < len; k++) {
+      game_move(&game, moves[k]);
+      EXPECT_EQ(game_deadlocks(&game, dead), 0);
+    }
+
+    EXPECT(game_is_solved(&game));
+  }
 }
 
 static void test_mechanics(void) {
@@ -243,6 +262,7 @@ int main(void) {
   RUN_TEST(test_run_in_slices);
   RUN_TEST(test_run_edge_cases);
   RUN_TEST(test_mechanics);
+  RUN_TEST(test_gadgets_no_false_deadlocks);
 
   return TEST_REPORT();
 }

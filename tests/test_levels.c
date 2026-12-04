@@ -100,22 +100,28 @@ static void test_packs(void) {
   levels_free();
   int builtin = levels_builtin_count();
   int first = -1;
-  EXPECT_EQ(levels_pack_count(), 1);
-  EXPECT_EQ(levels_pack_size(0), builtin);
+  EXPECT_EQ(levels_pack_count(), 2);
+  EXPECT_EQ(levels_pack_size(0) + levels_pack_size(1), builtin);
   EXPECT_EQ(levels_pack(0), 0);
+  EXPECT_EQ(levels_pack(levels_pack_first(1)), 1);
+  EXPECT(strcmp(levels_pack_name(1), "Gadgets") == 0);
+  EXPECT(levels_title(0) == NULL);
+  EXPECT(levels_title(levels_pack_first(1)) != NULL);
+  EXPECT(levels_tip(levels_pack_first(1)) != NULL);
+  EXPECT(levels_tip(0) == NULL);
 
   EXPECT_EQ(levels_import("#####\n#@$.#\n#####\n", "a", &first), 1);
   EXPECT_EQ(levels_import("######\n#@$ .#\n######\n", "a", &first), 1);
-  EXPECT_EQ(levels_pack_count(), 2);
-  EXPECT(strcmp(levels_pack_name(1), "a") == 0);
-  EXPECT_EQ(levels_pack_first(1), builtin);
-  EXPECT_EQ(levels_pack_size(1), 2);
+  EXPECT_EQ(levels_pack_count(), 3);
+  EXPECT(strcmp(levels_pack_name(2), "a") == 0);
+  EXPECT_EQ(levels_pack_first(2), builtin);
+  EXPECT_EQ(levels_pack_size(2), 2);
 
   EXPECT_EQ(levels_import("#######\n#@$  .#\n#######\n", "b", &first), 1);
-  EXPECT_EQ(levels_pack_count(), 3);
-  EXPECT_EQ(levels_pack(first), 2);
-  EXPECT_EQ(levels_pack_first(2), builtin + 2);
-  EXPECT(levels_pack_name(3) == NULL);
+  EXPECT_EQ(levels_pack_count(), 4);
+  EXPECT_EQ(levels_pack(first), 3);
+  EXPECT_EQ(levels_pack_first(3), builtin + 2);
+  EXPECT(levels_pack_name(4) == NULL);
 }
 
 static void test_overlong_line(void) {

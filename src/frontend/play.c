@@ -767,6 +767,7 @@ static bool level_complete(const App *app) {
 
 void play_load_level(App *app, int level) {
   const char *err = NULL;
+  const char *old_tip = app->started ? levels_tip(app->level) : NULL;
   if (!game_load(&app->game, levels_get(level), &err)) {
     fprintf(stderr, "sokobani: level %d is invalid: %s\n", level + 1, err);
     CloseWindow();
@@ -790,6 +791,14 @@ void play_load_level(App *app, int level) {
   clear_hint(app);
   app->dead_count = 0;
   refresh_deadlocks(app);
+
+  const char *tip = levels_tip(level);
+  if (tip != NULL) {
+    app_message(app, tip);
+  } else if (old_tip != NULL && strcmp(app->message, old_tip) == 0) {
+    /* The last level's tip does not apply here. */
+    app->message_time = 0.0f;
+  }
 }
 
 void play_restart(App *app) {

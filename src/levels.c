@@ -298,15 +298,226 @@ static const char *const LEVELS[] = {
     "  # $ $ #$ #\n"
     "  #  #     #\n"
     "  ##########\n",
+
+    /* Gadgets 1: Thin Ice, 3 pushes */
+    " ########\n"
+    " #  .   #\n"
+    "##=====##\n"
+    "#@ $  $ #\n"
+    "##=====##\n"
+    " #    . #\n"
+    " ########\n",
+
+    /* Gadgets 2: Skid Row, 10 pushes */
+    "#########\n"
+    "#  ==== #\n"
+    "#@$ $ $ #\n"
+    "#  ==== #\n"
+    "#...  o #\n"
+    "#########\n",
+
+    /* Gadgets 3: Glacier, 7 pushes */
+    "##########\n"
+    "#@ $  =..#\n"
+    "#  ====  #\n"
+    "# $=  =  #\n"
+    "#  ====  #\n"
+    "#o       #\n"
+    "##########\n",
+
+    /* Gadgets 4: Ice Cross, 9 pushes */
+    "#######\n"
+    "#. = .#\n"
+    "# =$= #\n"
+    "#=$@$=#\n"
+    "# =$= #\n"
+    "#. = .#\n"
+    "#######\n",
+
+    /* Gadgets 5: Wet Feet, 3 pushes */
+    "#######\n"
+    "#@$ ~.#\n"
+    "#  $  #\n"
+    "#    o#\n"
+    "#######\n",
+
+    /* Gadgets 6: Moat, 12 pushes */
+    "########\n"
+    "#o . . #\n"
+    "#~~~~~~#\n"
+    "#      #\n"
+    "# $$$$ #\n"
+    "#@     #\n"
+    "########\n",
+
+    /* Gadgets 7: Toll Bridge, 23 pushes */
+    "############\n"
+    "#     #    #\n"
+    "#  $  ~~ ..#\n"
+    "# $$$ #  o #\n"
+    "#@    #    #\n"
+    "############\n",
+
+    /* Gadgets 8: Pressure, 5 pushes */
+    "#########\n"
+    "#@ $ ^  #\n"
+    "###|#####\n"
+    "#o  $  .#\n"
+    "#########\n",
+
+    /* Gadgets 9: Two Keys, 8 pushes */
+    "###########\n"
+    "#^  #    o#\n"
+    "#   |  $ .#\n"
+    "# $$#     #\n"
+    "#@ ^#  $ .#\n"
+    "###########\n",
+
+    /* Gadgets 10: Gatekeeper, 15 pushes */
+    "##########\n"
+    "#    #  o#\n"
+    "# $  |  .#\n"
+    "#@ $ #   #\n"
+    "# ^$ #  .#\n"
+    "##########\n",
+
+    /* Gadgets 11: Red and Blue, 10 pushes */
+    "########\n"
+    "#      #\n"
+    "# R  b #\n"
+    "#@     #\n"
+    "# B  r #\n"
+    "#     o#\n"
+    "########\n",
+
+    /* Gadgets 12: Color Swap, 16 pushes */
+    "#########\n"
+    "#r     b#\n"
+    "#       #\n"
+    "#  R B  #\n"
+    "#@  o   #\n"
+    "#  B R  #\n"
+    "#       #\n"
+    "#b     r#\n"
+    "#########\n",
+
+    /* Gadgets 13: Pull Back, 4 pushes */
+    "#######\n"
+    "#$   .#\n"
+    "#  @ o#\n"
+    "#.   $#\n"
+    "#######\n"
+    "Pulls: 2\n",
+
+    /* Gadgets 14: Corner Office, 8 pushes */
+    "########\n"
+    "#$    .#\n"
+    "# #  # #\n"
+    "#   @  #\n"
+    "# # o# #\n"
+    "#.    $#\n"
+    "########\n"
+    "Pulls: 2\n",
+
+    /* Gadgets 15: Workshop, 20 pushes */
+    "###########\n"
+    "#@   #  r #\n"
+    "# R  |   o#\n"
+    "#  $ # == #\n"
+    "#^  B#  ~ #\n"
+    "#    # $ b#\n"
+    "###########\n",
 };
 
-enum { BUILTIN_COUNT = sizeof(LEVELS) / sizeof(LEVELS[0]) };
+enum {
+  BUILTIN_COUNT = sizeof(LEVELS) / sizeof(LEVELS[0]),
+  CLASSIC_COUNT = 30,
+  GADGETS_COUNT = BUILTIN_COUNT - CLASSIC_COUNT,
+};
+
+/* Names for the Gadgets levels, which the classic ones do without. */
+static const char *const GADGET_TITLES[] = {
+    "Thin Ice",     "Skid Row",    "Glacier",   "Ice Cross",     "Wet Feet",
+    "Moat",         "Toll Bridge", "Pressure",  "Two Keys",      "Gatekeeper",
+    "Red and Blue", "Color Swap",  "Pull Back", "Corner Office", "Workshop",
+};
+
+_Static_assert(sizeof(GADGET_TITLES) / sizeof(GADGET_TITLES[0]) ==
+                   GADGETS_COUNT,
+               "every Gadgets level needs a title");
+
+/* What a Gadgets level that brings in a new mechanic teaches, shown when it
+   starts. */
+static const char *const GADGET_TIPS[] = {
+    "Ice: a pushed box slides until something stops it",
+    NULL,
+    NULL,
+    NULL,
+    "Water: a box pushed in sinks and leaves floor you can cross",
+    NULL,
+    NULL,
+    "Plates: doors open while every plate holds a box",
+    NULL,
+    NULL,
+    "Colors: each box only counts on a goal of its own color",
+    NULL,
+    "Pulls: hold Shift (or LT) and step away from a box to pull it",
+    NULL,
+    NULL,
+};
+
+_Static_assert(sizeof(GADGET_TIPS) / sizeof(GADGET_TIPS[0]) == GADGETS_COUNT,
+               "every Gadgets level needs a tip entry");
 
 /* The fewest pushes that solve each built-in level, found by an exhaustive
    search. test_solver checks them against the solver. */
 static const int PARS[] = {
-    2,  3,  4,  5,  6,  6,  10, 8,  8,  12, 14, 17, 18, 22, 22,
-    18, 20, 19, 21, 22, 26, 28, 18, 23, 25, 26, 27, 33, 36, 47,
+    2,
+    3,
+    4,
+    5,
+    6,
+    6,
+    10,
+    8,
+    8,
+    12,
+    14,
+    17,
+    18,
+    22,
+    22,
+    18,
+    20,
+    19,
+    21,
+    22,
+    26,
+    28,
+    18,
+    23,
+    25,
+    26,
+    27,
+    33,
+    36,
+    47,
+    /* Gadgets */
+    3,
+    10,
+    7,
+    9,
+    3,
+    12,
+    23,
+    5,
+    8,
+    15,
+    10,
+    16,
+    4,
+    8,
+    20,
 };
 
 _Static_assert(sizeof(PARS) / sizeof(PARS[0]) == BUILTIN_COUNT,
@@ -328,8 +539,9 @@ typedef struct {
 
 static Imported imported[LEVELS_MAX];
 static int imported_count = 0;
-static Pack packs[LEVELS_PACK_MAX] = {{"Classic", 0, BUILTIN_COUNT}};
-static int pack_count = 1;
+static Pack packs[LEVELS_PACK_MAX] = {
+    {"Classic", 0, CLASSIC_COUNT}, {"Gadgets", CLASSIC_COUNT, GADGETS_COUNT}};
+static int pack_count = LEVELS_BUILTIN_PACKS;
 
 int levels_count(void) {
   return BUILTIN_COUNT + imported_count;
@@ -356,6 +568,10 @@ int levels_par(int index) {
 }
 
 const char *levels_title(int index) {
+  if (index >= CLASSIC_COUNT && index < BUILTIN_COUNT) {
+    return GADGET_TITLES[index - CLASSIC_COUNT];
+  }
+
   if (index < BUILTIN_COUNT || index >= levels_count()) {
     return NULL;
   }
@@ -363,8 +579,18 @@ const char *levels_title(int index) {
   return imported[index - BUILTIN_COUNT].title;
 }
 
+const char *levels_tip(int index) {
+  return index >= CLASSIC_COUNT && index < BUILTIN_COUNT
+             ? GADGET_TIPS[index - CLASSIC_COUNT]
+             : NULL;
+}
+
 int levels_pack(int index) {
-  if (index < BUILTIN_COUNT || index >= levels_count()) {
+  if (index < BUILTIN_COUNT) {
+    return index >= CLASSIC_COUNT ? 1 : 0;
+  }
+
+  if (index >= levels_count()) {
     return 0;
   }
 
@@ -425,7 +651,7 @@ static char *copy_string(const char *text, size_t len) {
    -1 if there is no room for another pack. */
 static int open_pack(const char *name) {
   Pack *last = &packs[pack_count - 1];
-  if (pack_count > 1 && strcmp(last->name, name) == 0 &&
+  if (pack_count > LEVELS_BUILTIN_PACKS && strcmp(last->name, name) == 0 &&
       last->first + last->count == levels_count()) {
     return pack_count - 1;
   }
@@ -724,5 +950,5 @@ void levels_free(void) {
   }
 
   imported_count = 0;
-  pack_count = 1;
+  pack_count = LEVELS_BUILTIN_PACKS;
 }

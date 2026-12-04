@@ -594,7 +594,7 @@ void custom_scan(App *app) {
 }
 
 static int loaded_pack(const char *name) {
-  for (int i = 1; i < levels_pack_count(); i++) {
+  for (int i = LEVELS_BUILTIN_PACKS; i < levels_pack_count(); i++) {
     if (strcmp(levels_pack_name(i), name) == 0) {
       return i;
     }
