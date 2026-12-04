@@ -42,7 +42,7 @@ jobs:
           cp build/release/sokobani README.md LICENSE "dist/$dir/"
           cp -r levels "dist/$dir/"
           tar -C dist -czf "dist/$dir.tar.gz" "$dir"
-      - uses: actions/attest-build-provenance@v3
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*.tar.gz
       - uses: actions/upload-artifact@v4
@@ -77,7 +77,7 @@ jobs:
           cp build/release-windows/sokobani.exe README.md LICENSE "dist/$dir/"
           cp -r levels "dist/$dir/"
           (cd dist && zip -qr "$dir.zip" "$dir")
-      - uses: actions/attest-build-provenance@v3
+      - uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/*.zip
       - uses: actions/upload-artifact@v4
