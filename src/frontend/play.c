@@ -42,8 +42,22 @@ static const Rectangle SPRITE_FLOOR = {192, 528, 64, 64};
 static const Rectangle SPRITE_GOAL_FLOOR = {320, 320, 64, 64};
 static const Rectangle SPRITE_GOAL_MARK = {0, 576, 20, 20};
 static const Rectangle SPRITE_WALL = {384, 320, 64, 64};
-static const Rectangle SPRITE_BOX = {384, 192, 64, 64};
-static const Rectangle SPRITE_BOX_DONE = {384, 0, 64, 64};
+static const Rectangle SPRITE_DOOR = {384, 448, 64, 64};
+static const Rectangle SPRITE_COIN = {128, 568, 28, 28};
+
+/* A box of each color, and the same box on a goal of its color. */
+static const Rectangle SPRITE_BOX[GAME_COLORS] = {{384, 192, 64, 64},
+                                                  {128, 0, 64, 64},
+                                                  {384, 64, 64, 64},
+                                                  {128, 128, 64, 64}};
+static const Rectangle SPRITE_BOX_DONE[GAME_COLORS] = {
+    {384, 0, 64, 64}, {0, 320, 64, 64}, {0, 256, 64, 64}, {256, 448, 64, 64}};
+
+static const Color COLOR_ICE = {196, 232, 255, 255};
+static const Color COLOR_WATER = {52, 128, 214, 255};
+static const Color COLOR_WATER_DEEP = {30, 86, 170, 255};
+static const Color COLOR_PLATE = {246, 190, 60, 255};
+static const Color COLOR_PLATE_EDGE = {176, 122, 30, 255};
 
 /* Idle frame followed by two walking frames, indexed by Direction. */
 static const Rectangle SPRITE_PLAYER[4][3] = {
@@ -269,18 +283,98 @@ static bool is_box_cell(Cell cell) {
   return cell == CELL_BOX || cell == CELL_BOX_ON_GOAL;
 }
 
-static bool is_goal_cell(Cell cell) {
-  return cell == CELL_GOAL || cell == CELL_BOX_ON_GOAL ||
-         cell == CELL_PLAYER_ON_GOAL;
-}
-
-static void draw_goal(const Board *board, int x, int y, float time) {
+/* A goal: a diamond for plain boxes, a faint small box of the right color
+   (whose pattern tells it apart without color) for colored ones. */
+static void draw_goal(const Board *board, int x, int y, int color, float time) {
   draw_sprite(SPRITE_GOAL_FLOOR, cell_rect(board, cell_vec(x, y), 0.0f));
   float pulse = 0.5f + 0.5f * sinf(time * 3.0f + (float)(x + y));
-  float size = board->tile * (0.3f + 0.04f * pulse);
   Vector2 c = cell_center(board, cell_vec(x, y));
-  draw_sprite(SPRITE_GOAL_MARK,
-              (Rectangle){c.x - size / 2.0f, c.y - size / 2.0f, size, size});
+
+  if (color == COLOR_PLAIN) {
+    float size = board->tile * (0.3f + 0.04f * pulse);
+    draw_sprite(SPRITE_GOAL_MARK,
+                (Rectangle){c.x - size / 2.0f, c.y - size / 2.0f, size, size});
+    return;
+  }
+
+  float size = board->tile * (0.46f + 0.04f * pulse);
+  draw_sprite_tinted(
+      SPRITE_BOX[color],
+      (Rectangle){c.x - size / 2.0f, c.y - size / 2.0f, size, size},
+      ColorAlpha(WHITE, 0.6f));
+}
+
+static void draw_ice(const Board *board, int x, int y) {
+  Rectangle r = cell_rect(board, cell_vec(x, y), 0.0f);
+  draw_sprite_tinted(SPRITE_FLOOR, r, COLOR_ICE);
+  float t = board->tile;
+  float thick = fmaxf(1.0f, t * 0.03f);
+  Color shine = ColorAlpha(WHITE, 0.7f);
+  DrawLineEx((Vector2){r.x + t * 0.18f, r.y + t * 0.52f},
+             (Vector2){r.x + t * 0.48f, r.y + t * 0.22f}, thick, shine);
+  DrawLineEx((Vector2){r.x + t * 0.5f, r.y + t * 0.8f},
+             (Vector2){r.x + t * 0.8f, r.y + t * 0.5f}, thick, shine);
+  DrawLineEx((Vector2){r.x + t * 0.62f, r.y + t * 0.84f},
+             (Vector2){r.x + t * 0.84f, r.y + t * 0.62f}, thick,
+             ColorAlpha(WHITE, 0.45f));
+}
+
+static void draw_water(const Board *board, int x, int y, float time) {
+  Rectangle r = cell_rect(board, cell_vec(x, y), 0.0f);
+  float t = board->tile;
+  DrawRectangleRec(r, COLOR_WATER);
+  /* The near edge is in shadow, so the water reads as sunk below the
+     floor. */
+  DrawRectangleRec((Rectangle){r.x, r.y, r.width, t * 0.14f}, COLOR_WATER_DEEP);
+
+  for (int i = 0; i < 2; i++) {
+    float wy = r.y + t * (0.42f + 0.28f * (float)i);
+    float phase = time * 2.2f + (float)(x * 3 + y * 5 + i * 2);
+    float dx = sinf(phase) * t * 0.08f;
+    DrawLineEx((Vector2){r.x + t * 0.2f + dx, wy},
+               (Vector2){r.x + t * 0.5f + dx, wy}, fmaxf(1.0f, t * 0.035f),
+               ColorAlpha(WHITE, 0.45f));
+  }
+}
+
+static void draw_plate(const Board *board, int x, int y, bool pressed) {
+  draw_sprite(SPRITE_FLOOR, cell_rect(board, cell_vec(x, y), 0.0f));
+  float t = board->tile;
+  Rectangle r = cell_rect(board, cell_vec(x, y), t * 0.2f);
+  float radius = t * 0.08f;
+  float lift = pressed ? 0.0f : t * 0.05f;
+  ui_fill_rounded(r, radius, COLOR_PLATE_EDGE);
+  ui_fill_rounded(offset_rect(r, 0.0f, -lift), radius,
+                  pressed ? COLOR_PLATE_EDGE : COLOR_PLATE);
+}
+
+/* An open door: a frame on the floor where the door slid away. */
+static void draw_open_door(const Board *board, int x, int y) {
+  draw_sprite(SPRITE_FLOOR, cell_rect(board, cell_vec(x, y), 0.0f));
+  float t = board->tile;
+  ui_stroke_rounded(cell_rect(board, cell_vec(x, y), t * 0.08f), t * 0.08f,
+                    fmaxf(1.5f, t * 0.05f), ColorAlpha(UI_INK, 0.35f));
+}
+
+static void draw_closed_door(const Board *board, int x, int y) {
+  float t = board->tile;
+  Rectangle r = cell_rect(board, cell_vec(x, y), t * 0.04f);
+  draw_sprite(SPRITE_DOOR, r);
+  /* Bars, so a door does not look like the walls around it. */
+  for (int i = 1; i <= 3; i++) {
+    float bx = r.x + r.width * (float)i / 4.0f;
+    DrawLineEx((Vector2){bx, r.y + t * 0.1f},
+               (Vector2){bx, r.y + r.height - t * 0.1f}, fmaxf(2.0f, t * 0.07f),
+               ColorAlpha(UI_INK, 0.7f));
+  }
+}
+
+static void draw_coin(const Board *board, int x, int y, float time) {
+  float bob = sinf(time * 3.0f + (float)(x * 2 + y)) * board->tile * 0.04f;
+  float size = board->tile * 0.44f;
+  Vector2 c = cell_center(board, cell_vec(x, y));
+  draw_sprite(SPRITE_COIN, (Rectangle){c.x - size / 2.0f,
+                                       c.y - size / 2.0f + bob, size, size});
 }
 
 /* Soft shadow cast down and to the right by a raised tile. */
@@ -448,26 +542,95 @@ static void draw_hint(const App *app, const Board *board, float time) {
                 (Vector2){base.x - side.x, base.y - side.y}, color);
 }
 
+/* True while the animation still shows the box sinking at (x, y), where
+   the game already has floor. */
+static bool sinking_at(const App *app, int x, int y) {
+  return app->anim.active && app->anim.sank && x == app->anim.box_x &&
+         y == app->anim.box_y;
+}
+
+static void draw_floors(const App *app, const Board *board, float time) {
+  const Game *game = &app->game;
+
+  for (int y = 0; y < game->height; y++) {
+    for (int x = 0; x < game->width; x++) {
+      Rectangle r = cell_rect(board, cell_vec(x, y), 0.0f);
+
+      if (sinking_at(app, x, y)) {
+        draw_water(board, x, y, time);
+        continue;
+      }
+
+      switch (game_floor(game, x, y)) {
+      case FLOOR_GOAL:
+        draw_goal(board, x, y, game_goal(game, x, y), time);
+        break;
+      case FLOOR_ICE:
+        draw_ice(board, x, y);
+        break;
+      case FLOOR_WATER:
+        draw_water(board, x, y, time);
+        break;
+      case FLOOR_PLATE:
+        draw_plate(board, x, y, game_box(game, x, y) >= 0);
+        break;
+      case FLOOR_DOOR:
+        if (game->doors_open) {
+          draw_open_door(board, x, y);
+        } else {
+          draw_sprite(SPRITE_FLOOR, r);
+        }
+        break;
+      case FLOOR_PLAIN:
+        draw_sprite(SPRITE_FLOOR, r);
+        break;
+      default:
+        break;
+      }
+    }
+  }
+
+  for (int y = 0; y < game->height; y++) {
+    for (int x = 0; x < game->width; x++) {
+      if (game_coin(game, x, y) && game_box(game, x, y) < 0) {
+        draw_coin(board, x, y, time);
+      }
+    }
+  }
+}
+
+static bool closed_door(const Game *game, int x, int y) {
+  return !game->doors_open && game_floor(game, x, y) == FLOOR_DOOR;
+}
+
+/* A box of color at pos (in cells), shrunk and faded by sink as it goes
+   under water. */
+static void draw_box(const App *app, const Board *board, Vector2 pos, int color,
+                     bool done, bool stuck, float sink, float time) {
+  Rectangle r = cell_rect(board, pos, board->tile * 0.5f * sink * 0.6f);
+  Color tint = stuck ? TINT_STUCK : WHITE;
+  draw_sprite_tinted(done ? SPRITE_BOX_DONE[color] : SPRITE_BOX[color], r,
+                     ColorAlpha(tint, 1.0f - sink * 0.8f));
+
+  if (app->settings.markers && sink == 0.0f) {
+    draw_box_marker(board, pos, done, stuck);
+  }
+
+  if (stuck) {
+    float pulse = 0.5f + 0.5f * sinf(time * 4.0f);
+    ui_stroke_rounded(cell_rect(board, pos, board->tile * 0.04f),
+                      board->tile * 0.12f, fmaxf(2.0f, board->tile * 0.05f),
+                      ColorAlpha(COLOR_STUCK, 0.55f + 0.45f * pulse));
+  }
+}
+
 static void draw_board(const App *app, const Board *board, float time,
                        bool interactive) {
   const Game *game = &app->game;
   float k =
       app->anim.active ? ease_out(app->anim.t / app->anim.duration) : 1.0f;
 
-  for (int y = 0; y < game->height; y++) {
-    for (int x = 0; x < game->width; x++) {
-      Cell cell = game_cell(game, x, y);
-      if (cell == CELL_VOID || cell == CELL_WALL) {
-        continue;
-      }
-
-      if (is_goal_cell(cell)) {
-        draw_goal(board, x, y, time);
-      } else {
-        draw_sprite(SPRITE_FLOOR, cell_rect(board, cell_vec(x, y), 0.0f));
-      }
-    }
-  }
+  draw_floors(app, board, time);
 
   if (app->selected) {
     draw_targets(app, board, time);
@@ -481,7 +644,7 @@ static void draw_board(const App *app, const Board *board, float time,
   for (int y = 0; y < game->height; y++) {
     for (int x = 0; x < game->width; x++) {
       Cell cell = game_cell(game, x, y);
-      if (cell == CELL_WALL) {
+      if (cell == CELL_WALL || closed_door(game, x, y)) {
         draw_tile_shadow(board, cell_vec(x, y), 0.0f);
       } else if (is_box_cell(cell)) {
         draw_tile_shadow(board, cell_vec(x, y), board->tile * 0.04f);
@@ -494,6 +657,8 @@ static void draw_board(const App *app, const Board *board, float time,
       Cell cell = game_cell(game, x, y);
       if (cell == CELL_WALL) {
         draw_sprite(SPRITE_WALL, cell_rect(board, cell_vec(x, y), 0.0f));
+      } else if (closed_door(game, x, y)) {
+        draw_closed_door(board, x, y);
       }
 
       if (!is_box_cell(cell)) {
@@ -501,7 +666,7 @@ static void draw_board(const App *app, const Board *board, float time,
       }
 
       Vector2 pos = cell_vec(x, y);
-      bool moving = app->anim.active && app->anim.pushed &&
+      bool moving = app->anim.active && app->anim.pushed && !app->anim.sank &&
                     x == app->anim.box_x && y == app->anim.box_y;
       if (moving) {
         pos = lerp2(app->anim.box_from, pos, k);
@@ -509,21 +674,17 @@ static void draw_board(const App *app, const Board *board, float time,
 
       bool done = cell == CELL_BOX_ON_GOAL && !moving;
       bool stuck = app->dead[y][x] && !moving;
-      draw_sprite_tinted(done ? SPRITE_BOX_DONE : SPRITE_BOX,
-                         cell_rect(board, pos, 0.0f),
-                         stuck ? TINT_STUCK : WHITE);
-
-      if (app->settings.markers) {
-        draw_box_marker(board, pos, done, stuck);
-      }
-
-      if (stuck) {
-        float pulse = 0.5f + 0.5f * sinf(time * 4.0f);
-        ui_stroke_rounded(cell_rect(board, pos, board->tile * 0.04f),
-                          board->tile * 0.12f, fmaxf(2.0f, board->tile * 0.05f),
-                          ColorAlpha(COLOR_STUCK, 0.55f + 0.45f * pulse));
-      }
+      draw_box(app, board, pos, game_box(game, x, y), done, stuck, 0.0f, time);
     }
+  }
+
+  if (app->anim.active && app->anim.sank) {
+    /* Slides over the water, then sinks in the last part of the move. */
+    Vector2 to = cell_vec(app->anim.box_x, app->anim.box_y);
+    float t = app->anim.t / app->anim.duration;
+    float sink = fminf(1.0f, fmaxf(0.0f, (t - 0.55f) / 0.45f));
+    draw_box(app, board, lerp2(app->anim.box_from, to, fminf(1.0f, k * 1.3f)),
+             app->anim.sank_color, false, false, sink, time);
   }
 
   if (app->selected) {
@@ -691,7 +852,8 @@ static float scaled_duration(const App *app, float duration) {
 }
 
 /* Walking into a wall or a box that will not move. */
-static void bump(App *app, Direction dir) {
+static void bump(App *app, Direction move) {
+  Direction dir = (Direction)(move & DIR_MASK);
   app->facing = dir;
   if (app->bump_cooldown > 0.0f) {
     return;
@@ -708,30 +870,78 @@ static void bump(App *app, Direction dir) {
   }
 }
 
-static bool try_move(App *app, Direction dir, float duration) {
+/* A burst of spray where a box sank. */
+static void spawn_splash(App *app, int x, int y, float delay) {
+  static const Color COLORS[3] = {
+      {120, 190, 255, 255}, {52, 128, 214, 255}, {250, 251, 255, 255}};
+  for (int i = 0; i < 16; i++) {
+    Particle *p = new_particle(app);
+    if (p == NULL) {
+      return;
+    }
+
+    float angle = frand(PI * 1.1f, PI * 1.9f);
+    float speed = frand(1.2f, 3.0f);
+    p->pos = (Vector2){(float)x + 0.5f, (float)y + 0.6f};
+    p->vel = (Vector2){cosf(angle) * speed, sinf(angle) * speed};
+    p->delay = delay;
+    p->max_life = p->life = frand(0.3f, 0.55f);
+    p->size = frand(0.04f, 0.08f);
+    p->color = COLORS[i % 3];
+  }
+}
+
+static Direction opposite(Direction dir) {
+  static const Direction OPPOSITE[4] = {DIR_DOWN, DIR_UP, DIR_RIGHT, DIR_LEFT};
+  return OPPOSITE[dir & DIR_MASK];
+}
+
+static bool try_move(App *app, Direction move, float duration) {
   Game *game = &app->game;
   Vector2 from = cell_vec(game->player_x, game->player_y);
+  Direction dir = (Direction)(move & DIR_MASK);
   app->facing = dir;
 
-  MoveResult result = game_move(game, dir);
+  /* The box a push would move, whose color is needed if it sinks. */
+  static const int DX[4] = {0, 0, -1, 1};
+  static const int DY[4] = {-1, 1, 0, 0};
+  int pushed_color =
+      game_box(game, game->player_x + DX[dir], game->player_y + DY[dir]);
+  MoveResult result = game_move(game, move);
   if (result == MOVE_BLOCKED) {
     return false;
   }
 
-  int dx = game->player_x - (int)from.x;
-  int dy = game->player_y - (int)from.y;
+  const GameEvent *event = &game->last;
+  /* A slide takes longer, so the box does not shoot off. */
+  float length = duration * (1.0f + 0.45f * (float)event->slid) *
+                 (event->sank ? 2.6f : 1.0f);
+  float arrive = app->settings.instant ? 0.0f : scaled_duration(app, length);
   clear_hint(app);
 
-  if (result == MOVE_PUSH) {
-    int bx = game->player_x + dx;
-    int by = game->player_y + dy;
-    Cell box = game_cell(game, bx, by);
-    ui_play(box == CELL_BOX_ON_GOAL ? SFX_GOAL : SFX_PUSH);
+  if (result == MOVE_PULL) {
+    /* Backing away, the player keeps facing the box. */
+    app->facing = opposite(dir);
+  }
 
-    if (box == CELL_BOX_ON_GOAL) {
-      spawn_goal_burst(app, bx, by,
-                       app->settings.instant ? 0.0f
-                                             : scaled_duration(app, duration));
+  if (event->coin) {
+    ui_play(SFX_FOCUS);
+  }
+
+  if (event->doors_changed) {
+    ui_play(SFX_TOGGLE);
+  }
+
+  if (result == MOVE_PUSH || result == MOVE_PULL) {
+    int bx = event->box_to_x;
+    int by = event->box_to_y;
+    bool goal = !event->sank && game_cell(game, bx, by) == CELL_BOX_ON_GOAL;
+    ui_play(goal ? SFX_GOAL : SFX_PUSH);
+
+    if (goal) {
+      spawn_goal_burst(app, bx, by, arrive);
+    } else if (event->sank) {
+      spawn_splash(app, bx, by, arrive * 0.6f);
     }
 
     if (refresh_deadlocks(app) && !app->auto_solving) {
@@ -748,14 +958,17 @@ static bool try_move(App *app, Direction dir, float duration) {
   app->anim.active = true;
   app->anim.bump = false;
   app->anim.t = 0.0f;
-  app->anim.duration = scaled_duration(app, duration);
+  app->anim.duration = scaled_duration(app, length);
   app->anim.player_from = from;
-  app->anim.pushed = result == MOVE_PUSH;
+  app->anim.pushed = result == MOVE_PUSH || result == MOVE_PULL;
+  app->anim.sank = false;
 
   if (app->anim.pushed) {
-    app->anim.box_x = game->player_x + dx;
-    app->anim.box_y = game->player_y + dy;
-    app->anim.box_from = cell_vec(game->player_x, game->player_y);
+    app->anim.box_x = event->box_to_x;
+    app->anim.box_y = event->box_to_y;
+    app->anim.box_from = cell_vec(event->box_from_x, event->box_from_y);
+    app->anim.sank = event->sank;
+    app->anim.sank_color = pushed_color >= 0 ? pushed_color : 0;
   }
 
   return true;
@@ -854,7 +1067,10 @@ static void request_hint(App *app) {
 
   if (app->hint_shown) {
     ui_play(SFX_FOCUS);
-    app_message(app, "Push the highlighted box the way the arrow points");
+    app_message(app, app->hint_pull ? "Pull the highlighted box the way the "
+                                      "arrow points (hold Shift)"
+                                    : "Push the highlighted box the way the "
+                                      "arrow points");
     return;
   }
 
@@ -883,12 +1099,13 @@ static void poll_hint(App *app) {
 
   sim = app->game;
   for (int i = 0; i < len; i++) {
-    if (game_move(&sim, moves[i]) == MOVE_PUSH) {
-      /* The player now stands where the box was. */
+    MoveResult result = game_move(&sim, moves[i]);
+    if (result == MOVE_PUSH || result == MOVE_PULL) {
       app->hint_shown = true;
-      app->hint_x = sim.player_x;
-      app->hint_y = sim.player_y;
-      app->hint_dir = moves[i];
+      app->hint_x = sim.last.box_from_x;
+      app->hint_y = sim.last.box_from_y;
+      app->hint_dir = (Direction)(moves[i] & DIR_MASK);
+      app->hint_pull = result == MOVE_PULL;
       ui_play(SFX_FOCUS);
       return;
     }
@@ -1072,6 +1289,7 @@ static void handle_click(App *app, int x, int y) {
 
   clear_selection(app);
   if (cell == CELL_FLOOR || cell == CELL_GOAL) {
+    /* Walking can fail (water, a closed door), which leaves no path. */
     clear_queue(app);
     start_queue(app, game_walk_path(game, x, y, app->queue, QUEUE_MAX));
   }
@@ -1212,6 +1430,10 @@ static void update(App *app, float dt) {
 
   Direction dir;
   if (read_direction(app, &dir)) {
+    if (input_pull_held() && app->game.pulls_left > 0) {
+      dir = (Direction)(dir | DIR_PULL);
+    }
+
     play_stop(app);
     if (!try_move(app, dir, MOVE_DURATION)) {
       bump(app, dir);
@@ -1255,7 +1477,8 @@ static void check_complete(App *app) {
   if (!app->assisted) {
     bool known = app->solved[app->level];
     int par = levels_par(app->level);
-    app_record_solution(app, app->game.moves, app->game.pushes, par);
+    app_record_solution(app, app->game.moves, app->game.pushes, par,
+                        app->game.coins_taken);
     /* The dialog cheers a better result, not a first solve. */
     app->new_best = app->new_best && known;
 
@@ -1355,10 +1578,29 @@ static void draw_hud(App *app) {
   snprintf(moves, sizeof(moves), "%d", game->moves);
   snprintf(pushes, sizeof(pushes), "%d", game->pushes);
   snprintf(goals, sizeof(goals), "%d / %d", game_boxes_on_goal(game),
-           game->box_count);
+           game->goal_count);
   bool solved = game_is_solved(game);
 
   float right = ui_screen_width() - (float)BOARD_MARGIN;
+  if (game->coin_count > 0) {
+    char coins[16];
+    snprintf(coins, sizeof(coins), "%d / %d", game->coins_taken,
+             game->coin_count);
+    right -= stat_card_width("COINS", coins);
+    draw_stat_card(right, top, "COINS", coins,
+                   game->coins_taken == game->coin_count ? UI_SUCCESS : UI_INK);
+    right -= gap;
+  }
+
+  if (game->pulls_max > 0) {
+    char pulls[16];
+    snprintf(pulls, sizeof(pulls), "%d", game->pulls_left);
+    right -= stat_card_width("PULLS", pulls);
+    draw_stat_card(right, top, "PULLS", pulls,
+                   game->pulls_left > 0 ? UI_INK : UI_INK_MUTED);
+    right -= gap;
+  }
+
   right -= stat_card_width("PUSHES", pushes);
   draw_stat_card(right, top, "PUSHES", pushes, UI_INK);
   right -= gap + stat_card_width("MOVES", moves);
@@ -1369,7 +1611,8 @@ static void draw_hud(App *app) {
   const char *title = levels_title(app->level);
   if (title != NULL) {
     float cx = ui_screen_width() / 2.0f;
-    float avail = 2.0f * fminf(cx - x, right - cx) - 24.0f;
+    /* Below the cards, so only the window's width limits it. */
+    float avail = ui_screen_width() - 2.0f * (float)BOARD_MARGIN;
     const char *fit = ui_ellipsize(title, TEXT_BODY, FONT_DISPLAY, avail);
     ui_text_centered(fit, cx, top + 74.0f, TEXT_BODY, FONT_DISPLAY,
                      ColorAlpha(UI_WHITE, 0.9f));
@@ -1521,8 +1764,10 @@ static void draw_stat_cells(Rectangle body, float y, const char **labels,
 
 static void draw_complete(App *app, bool interactive) {
   const char *title = app->all_done ? "All levels solved!" : "Level complete!";
+  /* Taller with the coins line under the note. */
+  float height = app->game.coin_count > 0 ? 328.0f : 300.0f;
   Rectangle body =
-      ui_dialog(540.0f, 300.0f, title, app->all_done ? UI_YELLOW : UI_GREEN);
+      ui_dialog(540.0f, height, title, app->all_done ? UI_YELLOW : UI_GREEN);
   float cx = body.x + body.width / 2.0f;
   const ProgressRecord *best =
       progress_find(progress_key(levels_get(app->level)));
@@ -1571,6 +1816,21 @@ static void draw_complete(App *app, bool interactive) {
 
   ui_text_centered(note, cx, body.y + 108.0f, TEXT_BODY, FONT_BODY,
                    UI_INK_MUTED);
+
+  if (app->game.coin_count > 0) {
+    char coins[64];
+    int best_coins = best != NULL ? best->coins : 0;
+    snprintf(coins, sizeof(coins), "Coins %d / %d%s", app->game.coins_taken,
+             app->game.coin_count,
+             app->game.coins_taken == app->game.coin_count ? "  -  all found!"
+             : best_coins > app->game.coins_taken
+                 ? TextFormat("  -  best %d", best_coins)
+                 : "");
+    ui_text_centered(coins, cx, body.y + 134.0f, TEXT_BODY, FONT_BODY,
+                     app->game.coins_taken == app->game.coin_count
+                         ? UI_SUCCESS
+                         : UI_INK_MUTED);
+  }
 
   bool last = app->level + 1 >= levels_count();
   /* Under an overlay, or on the redraw after a screen change, the keys

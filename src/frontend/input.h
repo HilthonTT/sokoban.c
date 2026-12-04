@@ -38,6 +38,10 @@ bool input_action(const Settings *settings, Action action);
 /* True if the gamepad's Start button was pressed in play mode. */
 bool input_gamepad_pause(void);
 
+/* True while Shift or the gamepad's left trigger is held, which turns a
+   move into a pull. */
+bool input_pull_held(void);
+
 /* True on the frame a gamepad is first seen. */
 bool input_gamepad_connected(void);
 

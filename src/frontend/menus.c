@@ -1473,6 +1473,7 @@ void help_overlay(App *app) {
       move_row,
       {{"Click", NULL}, "Walk to a cell"},
       {{"Click box", NULL}, "Pick where to push it"},
+      {{"Shift", "Move"}, "Pull, in levels with pulls"},
   };
   HelpRow next = {
       {bound_key(app, ACTION_NEXT, 0), bound_key(app, ACTION_PREV, 0)},
@@ -1504,7 +1505,7 @@ void help_overlay(App *app) {
       {{"F11", NULL}, "Fullscreen"},
   };
   const HelpSection LEFT[] = {
-      {"MOVE", MOVE, 3},
+      {"MOVE", MOVE, 4},
       {"LEVELS", LEVELS, 6},
   };
   const HelpSection RIGHT[] = {

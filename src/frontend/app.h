@@ -41,6 +41,10 @@ typedef struct {
   int box_x;
   int box_y;
   Vector2 box_from;
+  /* The box sank into the water at (box_x, box_y), and is gone from the
+     game: it is drawn sinking until the animation ends. */
+  bool sank;
+  int sank_color;
   /* Walked into a wall: the player nudges towards it and back. */
   bool bump;
   Direction bump_dir;
@@ -114,6 +118,7 @@ typedef struct {
   int hint_x;
   int hint_y;
   Direction hint_dir;
+  bool hint_pull;
   /* Boxes that can no longer reach a goal. */
   GameMask dead;
   int dead_count;
@@ -159,7 +164,7 @@ void app_data_dir(char *out, size_t size);
 void app_sync_progress(App *app);
 
 /* Records a solution of the current level and saves progress. */
-void app_record_solution(App *app, int moves, int pushes, int par);
+void app_record_solution(App *app, int moves, int pushes, int par, int coins);
 
 /* Lowers the stored par of level to par if that is fewer pushes, and saves
    progress. */

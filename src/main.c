@@ -115,12 +115,13 @@ static void save_progress(App *app) {
   }
 }
 
-void app_record_solution(App *app, int moves, int pushes, int par) {
-  app->new_best =
-      progress_record(progress_key(levels_get(app->level)), moves, pushes, par);
+void app_record_solution(App *app, int moves, int pushes, int par, int coins) {
+  uint64_t key = progress_key(levels_get(app->level));
+  app->new_best = progress_record(key, moves, pushes, par);
+  bool more_coins = progress_record_coins(key, coins);
   sync_level(app, app->level);
 
-  if (app->new_best) {
+  if (app->new_best || more_coins) {
     save_progress(app);
   }
 }

@@ -347,3 +347,12 @@ bool input_gamepad_pause(void) {
 bool input_gamepad_connected(void) {
   return pad_connected;
 }
+
+bool input_pull_held(void) {
+  if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+    return true;
+  }
+
+  int pad = find_gamepad();
+  return pad >= 0 && IsGamepadButtonDown(pad, GAMEPAD_BUTTON_LEFT_TRIGGER_2);
+}
