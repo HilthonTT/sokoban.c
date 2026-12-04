@@ -40,6 +40,14 @@ void web_choose_file(void);
 char *web_take_import(char *name, size_t size);
 
 #if WEB_BUILD
+/* The size of the browser window's inside, in CSS pixels. */
+int web_view_width(void);
+int web_view_height(void);
+
+/* Shows the canvas at this size in CSS pixels, whatever size it is drawn
+   at. */
+void web_show_canvas(int width, int height);
+
 /* Called by the browser side, which hands over text and name allocated
    with malloc; text is NULL if the browser refused to give it. */
 void web_deliver(char *text, char *name);

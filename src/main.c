@@ -513,23 +513,60 @@ static bool start(App *app, int level, const char *import_path) {
 #if WEB_BUILD
 /* One frame of the browser build, which waits for the saved files to load
    from the browser's storage before it starts. */
-/* raylib fits the canvas to the browser window without telling Emscripten's
-   GLFW, which goes on scaling mouse positions by the window size it last
-   knew: the 1024x768 the game opened with. Passing every new size on keeps
-   the mouse under the pointer. Fullscreen is left to GLFW, which sizes the
-   canvas to the screen itself. */
+/* Fits the canvas to the browser window. A window smaller than the game's
+   minimum size, such as a phone's, gets a canvas drawn at the minimum size
+   or larger, with the window's shape, and shrunk to fit by the browser, so
+   none of the game is cut off; raylib's touch positions and GLFW's mouse
+   positions both allow for that shrinking. The size goes to raylib through
+   GLFW, which otherwise goes on scaling mouse positions by the window size
+   it last knew. Fullscreen is left to GLFW, which sizes the canvas to the
+   screen itself. */
 static void sync_window_size(void) {
   static int synced_w = 0;
   static int synced_h = 0;
-  int w = GetScreenWidth();
-  int h = GetScreenHeight();
+  static int synced_view_w = 0;
+  static int synced_view_h = 0;
 
-  if ((w != synced_w || h != synced_h) && !IsWindowFullscreen() &&
-      !IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
-    SetWindowSize(w, h);
-    synced_w = w;
-    synced_h = h;
+  if (IsWindowFullscreen() || IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE)) {
+    synced_view_w = 0;
+    synced_view_h = 0;
+    return;
   }
+
+  /* raylib's own resize handler also sets the canvas to this size. */
+  int view_w = web_view_width();
+  int view_h = web_view_height();
+
+  if (view_w <= 0 || view_h <= 0) {
+    return;
+  }
+
+  const double min_w = MIN_WIDTH;
+  const double min_h = MIN_HEIGHT;
+  double zoom = 1.0;
+  if (zoom * view_w < min_w) {
+    zoom = min_w / view_w;
+  }
+  if (zoom * view_h < min_h) {
+    zoom = min_h / view_h;
+  }
+
+  int w = (int)(view_w * zoom + 0.5);
+  int h = (int)(view_h * zoom + 0.5);
+
+  if (w == synced_w && h == synced_h && view_w == synced_view_w &&
+      view_h == synced_view_h && w == GetScreenWidth() &&
+      h == GetScreenHeight()) {
+    return;
+  }
+
+  SetWindowSize(w, h);
+  /* After SetWindowSize, which clears the canvas's CSS size. */
+  web_show_canvas(view_w, view_h);
+  synced_w = w;
+  synced_h = h;
+  synced_view_w = view_w;
+  synced_view_h = view_h;
 }
 
 static void web_frame(void *arg) {
@@ -612,7 +649,11 @@ int main(int argc, char **argv) {
   SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
   SetTraceLogLevel(LOG_ERROR);
   InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Sokobani");
-  SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
+  /* In a browser the window can be smaller than this, and sync_window_size
+     scales the canvas down to fit it instead. */
+  if (!WEB_BUILD) {
+    SetWindowMinSize(MIN_WIDTH, MIN_HEIGHT);
+  }
   SetTargetFPS(60);
   SetExitKey(KEY_NULL);
   ui_load();

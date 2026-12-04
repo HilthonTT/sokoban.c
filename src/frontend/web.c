@@ -6,7 +6,8 @@
 #if WEB_BUILD
 #include <emscripten.h>
 
-/* web_init, web_persist, web_request_paste and web_choose_file are in
+/* web_init, web_persist, web_request_paste, web_choose_file,
+   web_view_width, web_view_height and web_show_canvas are in
    web/library.js. */
 
 static bool storage_ready = false;

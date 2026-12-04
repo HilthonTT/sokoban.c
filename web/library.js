@@ -54,6 +54,15 @@ addToLibrary({
     });
   },
 
+  web_view_width: () => window.innerWidth,
+  web_view_height: () => window.innerHeight,
+
+  web_show_canvas: (width, height) => {
+    const style = Module.canvas.style;
+    style.width = width + "px";
+    style.height = height + "px";
+  },
+
   web_persist__deps: ["$sokobaniPersist"],
   web_persist: () => sokobaniPersist(),
 

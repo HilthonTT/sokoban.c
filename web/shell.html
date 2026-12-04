@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Sokobani</title>
   <link rel="icon" href="../media/favicon.png">
   <style>
@@ -18,6 +18,13 @@
     canvas {
       display: block;
       outline: none;
+      /* Taps and drags go to the game rather than scrolling or zooming the
+         page. */
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+      -webkit-tap-highlight-color: transparent;
     }
 
     #status {
